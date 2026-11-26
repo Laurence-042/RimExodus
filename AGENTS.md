@@ -152,6 +152,7 @@ RimWorld 核心反编译位于 `C:\Users\Laure\Documents\workspace\rimworld\_ref
 - 影子远行队是未加入 `Find.WorldObjects` 的常驻投影，用于兼容即时与延迟的远行队交互；不 tick、不序列化、不出现在世界图。不要回退到“加入世界对象表再逐面隐藏”。
 - 影子成员不能经 `Caravan.AddPawn`/`ThingOwner.TryAdd` 注入；当前实现直接维护内部列表与 holdingOwner，因此所有 DeSpawn/真组队入口必须先释放影子持有关系，`GetRootMap` 对影子持有链返回实际地图。spawned + 影子 Caravan holdingOwner 有意打破"Spawned ⇒ ParentHolder == null"不变量；勿改 `ParentHolder` getter（会拆掉 OAYH 外交识别根基），第三方直读 `ParentHolder is Map` 的检查（如 MeleeAnim `IsPawnValid`）在 Compat 层逐一窄修。
 - 影子维护与 spawnedThings 陈旧条目清扫依赖 `SeamlessPawnLocationTracker`；Wake 重注册只处理 `t.Map == map`，避免活 Pawn 双 tick、mapIndex 错位或被错误 Discard。
+- 远行队进图（`CaravanEnterMapUtility.Enter` 的 `enterMode` 重载）只镜像原版选点：`enterMode` 与 `extraCellValidator` 必须参与，“地图边缘”只由根原语换成六边形传送圈；原版末位兜底 `CellFinder.RandomCell` 在裁切图上会落 void，必须换成六边形内可站立格。不要在该处按传送点自行取点或忽略模式（2026-11 教训：Center 模式的 Caravan Adventures“搭建营地”与原版定居/设立营地被送到六边形边缘，落进岩壁与 void 之间的口袋）。
 
 ## 11. 渲染与效果
 

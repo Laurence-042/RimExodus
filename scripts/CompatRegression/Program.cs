@@ -119,6 +119,15 @@ public static class Audit
             Check(mechMakeLordsPatches == null || !mechMakeLordsPatches.Prefixes.Any(p => p.owner == harmony.Id
                     && p.PatchMethod.DeclaringType?.Assembly == assembly),
                 "mech-cluster empty MakeLords override is not intercepted");
+            // Caravan entry: the enterMode overload must stay intercepted. The hexagon-safe fallback and the
+            // transfer-spot placement used mid-retrofit both live in this prefix.
+            var caravanEnter = AccessTools.Method(typeof(CaravanEnterMapUtility), nameof(CaravanEnterMapUtility.Enter), new[]
+            {
+                typeof(Caravan), typeof(Map), typeof(CaravanEnterMode), typeof(CaravanDropInventoryMode),
+                typeof(bool), typeof(Predicate<IntVec3>)
+            });
+            Check(Harmony.GetPatchInfo(caravanEnter).Prefixes.Any(p => p.owner == harmony.Id
+                && p.PatchMethod.DeclaringType?.Assembly == assembly), "caravan entry mode overload is intercepted");
             var projectileOwner = shared ? typeof(RimExodus.Maps.MapModule).Assembly : assembly;
             Check(harmony.GetPatchedMethods().Any(method => method.DeclaringType == typeof(Projectile)
                     && method.Name == "TickInterval" && Harmony.GetPatchInfo(method).Prefixes
