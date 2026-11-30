@@ -13,6 +13,12 @@ If what you’re really asking is whether I’ll make more RimWorld mods in the 
 我猜，也许，大概……会？说实话，制作 RimWorld mod 有时甚至比玩游戏本身更有意思，我也确实还有一些进一步利用RimExodus中催熟的跨地图机制的想法。不过别抱太大期望，毕竟我得先把重点放回我的游戏开发；就算开发完成了，也大概率会暴死，然后我继续回去当社畜。社畜的生活大家都懂
 well, I guess, maybe, probably... yes? Honestly, creating RimWorld mods is sometimes even more fun than playing the game itself, and I do have some ideas for further utilizing the cross-map mechanics I developed for RimExodus. But don't get your hopes up too high; after all, I need to refocus on my own game development first. Even if it does get finished, it'll likely flop hard, and I'll just go back to being a corporate drone. Everyone knows how that life goes.
 
+1.1.9
+- 开发说明：本次帧级黑屏修复参考了 MIT 许可的 RimExodus.Borderless；来源、版权与许可全文已加入 `THIRD_PARTY_NOTICES.md`。
+  Development note: this frame-level black-screen fix was developed with reference to the MIT-licensed RimExodus.Borderless; its source, copyright notice, and full license text are now included in `THIRD_PARTY_NOTICES.md`.
+- 修复了开启「高兼容性原版邻图渲染」时，角色过缝并在同一帧切换聚焦地图可能短暂出现黑屏或黑边的问题；已经开始绘制的一帧现在会使用一致的地图与相机坐标完成。此修复不适用于旧版邻图渲染；后者仍按既定计划在 RimWorld 1.7 正式发布时移除。
+  Fixed a brief black frame or black edge that could appear with “High-compatibility vanilla neighbor rendering” when a pawn crossed a seam and switched the focused map during the same frame; a frame that has already started now finishes with one consistent map and camera coordinate system. This fix does not apply to the legacy neighbor renderer, which remains scheduled for removal when RimWorld 1.7 is officially released.
+
 1.1.8
 - 修复了远行队进入地图时不看进图方式、一律被送到地图边缘传送点的问题。使用 Caravan Adventures 的「搭建营地」或原版的「定居」「设立营地」时，人员和动物现在会出现在图心的营地旁，不再被边缘的山体困住；整圈边界都无法站立时，也会落在六边形内的可站立格。（@Gargantua 报告的问题）
   Fixed caravans always arriving at a transfer spot on the map boundary regardless of how they entered. With Caravan Adventures' "Settle with Camp" or the vanilla "Settle" and "Set up camp" commands, pawns and animals now appear next to the camp near the map center instead of getting trapped behind edge mountains; when no boundary cell can be stood on, they now land on a standable cell inside the hexagon. (Reported by @Gargantua.)

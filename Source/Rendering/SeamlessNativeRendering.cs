@@ -31,6 +31,10 @@ namespace RimExodus
 
         private void PrepareFrame()
         {
+            // Freeze the host/camera pair before REF collects plans. A CurrentMap change in the
+            // following game tick remains a logical change, while this physical render frame keeps
+            // the coordinate system in which its already-started submissions were prepared.
+            SeamlessNativeRenderFrame.BeginFrame();
 #if RIMWORLD_1_7
             separatedSkyMaps.Clear();
 #endif

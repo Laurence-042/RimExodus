@@ -157,6 +157,7 @@ RimWorld 核心反编译位于 `C:\Users\Laure\Documents\workspace\rimworld\_ref
 ## 11. 渲染与效果
 
 - 邻图渲染设置独立于 REF/legacy 模拟底层。高兼容性路径由 `SeamlessNativeRendering` 选择可见图、投影与凸边界，交给 REF `MapRuntime.Rendering`。不得重复调用 `MapUpdate`、组件 Update、CameraDriver.Update 或实际 CurrentMap setter，不在 RE 复制原版绘制层清单。两条路径互斥，切换时释放旧缓冲。
+- 高兼容性路径的帧宿主与 plan 集合在 REF `BeginFrame` 后固定到帧末。tick 内 `CurrentMap` 可以立即切换；实际相机在本帧提交前暂时回到原宿主的浮点 root/缩放，下一次 `CameraDriver.Update` 前恢复新图相机状态并使 `CurrentViewRect` 缓存失效。不得按 live `CurrentMap` 丢弃已收集 plan；计划收集时过滤当时已经停止的图，之后真实发生的 `MapUpdate` 取消或 Map 删除仍保持权威。旧版邻图渲染不接入这项帧级修复。
 
 - 分区覆盖层的裁切交给 REF。消费方只在目标图层的绘制范围内显式选择提交，共享材质不足以识别图层。绘制接口见 [README 的接入第三方覆盖层](README.md#接入第三方覆盖层)。
 - Endless Horizon 激活时，原图与 EH 的 `LightOverlay` mesh 只承载 glow/roof；每图唯一的天色平面复用 API `drawArea`，并同时覆盖地图与远景。`drawArea` 必须由当前聚焦图下全部候选 plan 的实际浮点显示变换统一做 Voronoi 切分，再反变换回各源图；禁止让各图用整数邻接 offset 独立推导，否则邻图与邻图之间会重叠或裂开。天色平面是 glow/roof 的底层 pass，必须使用独立材质、略低 render queue 与微小负高度偏移；不要和原生 lighting mesh 共用完全相同的材质/队列/深度，否则 1.7 批处理会吃掉聚焦图的共面天色。不要恢复逐六边形天色或方形并集补片，也不要按 EH 内部网格特征筛掉 `HorizonLighting`。

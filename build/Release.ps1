@@ -59,5 +59,6 @@ foreach ($version in @('1.6', '1.7')) {
 }
 Copy-Item -LiteralPath "$root/Textures" -Destination "$target/Textures" -Recurse
 Copy-Item -LiteralPath "$root/LICENSE" -Destination $target
+Copy-Item -LiteralPath "$root/THIRD_PARTY_NOTICES.md" -Destination $target
 Copy-Item -LiteralPath "$root/LoadFolders.xml" -Destination $target
 Write-Output "Packaged RimExodus 1.6 and 1.7 at $target. Install RimExodus Framework separately."

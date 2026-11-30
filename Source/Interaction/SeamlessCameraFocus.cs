@@ -38,8 +38,8 @@ namespace RimExodus
                 return;
             }
 
-            // 找到 arrivalMap 相对 currentMap 的偏移（从 currentMap 的邻居表查）。
-            if (!SeamlessViewProjection.TryProject(arrivalMap, IntVec3.Zero, currentMap, out var offset))
+            // 找到 arrivalMap 相对 currentMap 的浮点偏移（从 currentMap 的邻居表查）。
+            if (!SeamlessViewProjection.TryProject(arrivalMap, Vector3.zero, currentMap, out var offset))
             {
                 if (RimExodusLog.Enabled(RimExodusLogModule.Transfer))
                     Log.Message($"[RimExodus] Auto-focus skipped: arrival map {arrivalMap.uniqueID} is not a direct neighbor of current map {currentMap.uniqueID}.");
@@ -49,12 +49,14 @@ namespace RimExodus
             // 记录切换前相机位置和缩放（currentMap 坐标系）。
             // 缩放必须记：CurrentMap setter 会触发 Notify_SwitchedMap 用 SetRootPosAndSize
             // 从新地图 rememberedCameraPos 同时恢复位置+缩放，只靠 JumpToCurrentMapLoc 恢复位置不够。
-            var camPos = Find.CameraDriver.MapPosition.ToVector3();
+            // CameraDriver.MapPosition 是取整格；相机本身使用浮点 rootPos。保留小数可避免
+            // 反复跨缝聚焦时每次丢失不足一格的偏移。
+            var camPos = SeamlessNativeRenderFrame.GetRootPosition(Find.CameraDriver);
             var camSize = Find.CameraDriver.RootSize;
 
             // 目标位置：同一世界位置在 arrivalMap 坐标系中的坐标 = camPos - offset。
             // （offset 是 arrivalMap 本地 → currentMap 坐标，故反向：currentMap → arrivalMap = 减去 offset）
-            var targetPos = camPos - offset.ToVector3();
+            var targetPos = camPos - offset;
 
             // 切图（触发原生硬跳到 arrivalMap 的 rememberedCameraPos，覆盖位置+缩放）。
             Current.Game.CurrentMap = arrivalMap;
