@@ -16,6 +16,8 @@ well, I guess, maybe, probably... yes? Honestly, creating RimWorld mods is somet
 1.1.9
 - 开发说明：本次帧级黑屏修复参考了 MIT 许可的 RimExodus.Borderless；来源、版权与许可全文已加入 `THIRD_PARTY_NOTICES.md`。
   Development note: this frame-level black-screen fix was developed with reference to the MIT-licensed RimExodus.Borderless; its source, copyright notice, and full license text are now included in `THIRD_PARTY_NOTICES.md`.
+- 修复了同时使用 Vehicle Map Framework 时，载具内部地图与表面邻图在画面上重叠可能导致点击被错误交给表面邻图、载具内设备的右键交互消失的问题；重叠区域现在优先响应载具内部地图。（Map Vehicles – Ocean Expansion 的木筏桨场景由 @Bolt ⚡ 报告）
+  Fixed clicks being incorrectly sent to a surface neighbor when it visually overlapped a Vehicle Map Framework vehicle interior, which could make right-click interactions disappear from equipment inside the vehicle; overlapping areas now prioritize the vehicle interior. (The Map Vehicles – Ocean Expansion raft-oar case was reported by @Bolt ⚡.)
 - 修复了开启「高兼容性原版邻图渲染」时，角色过缝并在同一帧切换聚焦地图可能短暂出现黑屏或黑边的问题；已经开始绘制的一帧现在会使用一致的地图与相机坐标完成。此修复不适用于旧版邻图渲染；后者仍按既定计划在 RimWorld 1.7 正式发布时移除。
   Fixed a brief black frame or black edge that could appear with “High-compatibility vanilla neighbor rendering” when a pawn crossed a seam and switched the focused map during the same frame; a frame that has already started now finishes with one consistent map and camera coordinate system. This fix does not apply to the legacy neighbor renderer, which remains scheduled for removal when RimWorld 1.7 is officially released.
 

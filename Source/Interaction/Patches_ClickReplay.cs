@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Reflection.Emit;
 using System.Text;
 using HarmonyLib;
@@ -33,6 +34,7 @@ namespace RimExodus
     /// 供 ctor 体内的 GenUI 镜像垫片与 GetOptions 体内 InBounds 重定向消费。
     /// </summary>
     [HarmonyPatch(typeof(FloatMenuContext), MethodType.Constructor, new[] { typeof(List<Pawn>), typeof(Vector3), typeof(Map) })]
+    [HarmonyAfter("OELS.VehicleMapFramework")]
     public static class Patch_FloatMenuContext_Ctor_Replay
     {
         public static void Prefix(List<Pawn> selectedPawns, ref Vector3 clickPosition, ref Map map)
@@ -94,8 +96,10 @@ namespace RimExodus
     /// ForThing 收集 + ForPawns 收集），失配启动即红字。
     /// </summary>
     [HarmonyPatch(typeof(FloatMenuContext), MethodType.Constructor, new[] { typeof(List<Pawn>), typeof(Vector3), typeof(Map) })]
+    [HarmonyAfter("OELS.VehicleMapFramework")]
     public static class Patch_FloatMenuContext_Ctor_GenUIRedirect
     {
+        [HarmonyPriority(Priority.Low)]
         public static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {
             return RedirectThingsUnderMouse(instructions);
@@ -106,11 +110,19 @@ namespace RimExodus
             var original = AccessTools.Method(typeof(GenUI), nameof(GenUI.ThingsUnderMouse),
                 new[] { typeof(Vector3), typeof(float), typeof(TargetingParameters), typeof(ITargetingSource) });
             var mirror = AccessTools.Method(typeof(SeamlessGenUI), nameof(SeamlessGenUI.ThingsUnderMouseReplay));
+            MethodInfo underlying = null;
             var replaced = 0;
             foreach (var ci in instructions)
             {
-                if (ci.Calls(original))
+                // Earlier transpilers own overlapping/pocket-map picking. Capture whichever compatible
+                // picker they left at this call site, then only override it while neighbor replay is active.
+                if (ci.operand is MethodInfo candidate && candidate != mirror && IsCompatiblePicker(candidate))
                 {
+                    if (underlying == null) underlying = candidate;
+                    else if (underlying != candidate)
+                        Log.Error($"[RimExodus] FloatMenuContext uses multiple ThingsUnderMouse implementations "
+                            + $"({underlying.DeclaringType?.FullName}.{underlying.Name}, "
+                            + $"{candidate.DeclaringType?.FullName}.{candidate.Name}); preserving the first.");
                     // 原调用点可能是 callvirt（实例 getter）——替换目标为静态方法，opcode 必须归一为 call。
                     ci.opcode = OpCodes.Call;
                     ci.operand = mirror;
@@ -118,9 +130,22 @@ namespace RimExodus
                 }
                 yield return ci;
             }
+            SeamlessGenUI.ConfigureUnderlyingThingsUnderMouse(underlying ?? original);
             if (replaced == 0)
-                Log.Error("[RimExodus] FloatMenuContext ctor GenUI.ThingsUnderMouse anchor not found; "
+                Log.Error("[RimExodus] FloatMenuContext ctor ThingsUnderMouse anchor not found; "
                     + "replayed menus will collect things from the wrong map. Game version changed?");
+
+            bool IsCompatiblePicker(MethodInfo method)
+            {
+                if (!method.IsStatic || method.Name != nameof(GenUI.ThingsUnderMouse)
+                    || method.ReturnType != typeof(List<Thing>)) return false;
+                var parameters = method.GetParameters();
+                return parameters.Length == 4
+                    && parameters[0].ParameterType == typeof(Vector3)
+                    && parameters[1].ParameterType == typeof(float)
+                    && parameters[2].ParameterType == typeof(TargetingParameters)
+                    && parameters[3].ParameterType == typeof(ITargetingSource);
+            }
         }
     }
 

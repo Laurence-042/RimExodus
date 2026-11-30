@@ -717,7 +717,13 @@ public static class Audit
             typeof(IEnumerable<LocalTargetInfo>), new[] { typeof(TargetingParameters), typeof(bool), typeof(ITargetingSource) });
         var il = method.GetILGenerator();
         il.Emit(OpCodes.Ldnull); il.Emit(OpCodes.Ret);
-        var target = type.CreateType()!.GetMethod("TargetsAtMouse")!;
+        var thingsMethod = type.DefineMethod("ThingsUnderMouse", MethodAttributes.Public | MethodAttributes.Static,
+            typeof(List<Thing>), new[] { typeof(Vector3), typeof(float), typeof(TargetingParameters), typeof(ITargetingSource) });
+        var thingsIl = thingsMethod.GetILGenerator();
+        thingsIl.Emit(OpCodes.Ldnull); thingsIl.Emit(OpCodes.Ret);
+        var vmfType = type.CreateType()!;
+        var target = vmfType.GetMethod("TargetsAtMouse")!;
+        var vmfThings = vmfType.GetMethod("ThingsUnderMouse")!;
         var vmfDriver = module.DefineType("VehicleMapFramework.JobDriverAcrossMaps", TypeAttributes.Public);
         var destMapGetter = vmfDriver.DefineMethod("get_DestMap", MethodAttributes.Public | MethodAttributes.SpecialName,
             typeof(Map), Type.EmptyTypes);
@@ -734,6 +740,16 @@ public static class Audit
         check(AccessTools.Method(AccessTools.TypeByName("VehicleMapFramework.GenUIOnVehicle"),
             "TargetsAtMouse", new[] { typeof(TargetingParameters), typeof(bool), typeof(ITargetingSource) }) == target,
             "VMF alternate Targeter signature resolves");
+        var replayPatch = assembly.GetType("RimExodus.Patch_FloatMenuContext_Ctor_GenUIRedirect", true)!;
+        var redirect = replayPatch.GetMethod("RedirectThingsUnderMouse", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var redirected = ((IEnumerable<CodeInstruction>)redirect.Invoke(null,
+            new object[] { new[] { new CodeInstruction(OpCodes.Call, vmfThings) } })!).Single();
+        var replayPicker = assembly.GetType("RimExodus.SeamlessGenUI", true)!
+            .GetMethod("ThingsUnderMouseReplay", BindingFlags.Static | BindingFlags.Public)!;
+        check(redirected.Calls(replayPicker),
+            "FloatMenu replay wraps the picker installed by the earlier map owner");
+        check(replayPicker.Invoke(null, new object[] { Vector3.zero, 0.8f, null!, null! }) == null,
+            "ordinary picking continues through the earlier map owner's implementation");
         var adapter = assembly.GetType("RimExodus.SeamlessVMFTargetingCompat", true)!;
         adapter.GetMethod("Register", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, new object[] { harmony });
         var callback = adapter.GetMethod("Prefix", BindingFlags.Static | BindingFlags.Public)!;

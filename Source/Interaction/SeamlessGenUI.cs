@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Reflection;
 using RimWorld;
 using UnityEngine;
 using Verse;
@@ -18,6 +20,21 @@ namespace RimExodus
     {
         private static readonly List<Thing> CellThings = new List<Thing>();
         private static readonly List<Thing> WideThings = new List<Thing>();
+        private static Func<Vector3, float, TargetingParameters, ITargetingSource, List<Thing>> UnderlyingThingsUnderMouse;
+
+        /// <summary>
+        /// Preserve the picker produced by earlier transpilers at the shared FloatMenuContext call site.
+        /// RimExodus only substitutes neighbor-map collection while replay is active; every unclaimed
+        /// click continues through the implementation that was already there.
+        /// </summary>
+        internal static void ConfigureUnderlyingThingsUnderMouse(MethodInfo method)
+        {
+            UnderlyingThingsUnderMouse = method == null
+                ? null
+                : (Func<Vector3, float, TargetingParameters, ITargetingSource, List<Thing>>)
+                    Delegate.CreateDelegate(
+                        typeof(Func<Vector3, float, TargetingParameters, ITargetingSource, List<Thing>>), method);
+        }
 
         /// <summary>本图调用便捷重载：鼠标等价点 = 真实鼠标位（与原版语义一致）。</summary>
         public static List<Thing> ThingsUnderMouse(Vector3 clickPos, float pawnWideClickRadius,
@@ -38,6 +55,10 @@ namespace RimExodus
             {
                 return new List<Thing>(ThingsUnderMouse(clickPos, pawnWideClickRadius, clickParams,
                     SeamlessReplayContext.Target, clickPos, source));
+            }
+            if (UnderlyingThingsUnderMouse != null)
+            {
+                return UnderlyingThingsUnderMouse(clickPos, pawnWideClickRadius, clickParams, source);
             }
             return GenUI.ThingsUnderMouse(clickPos, pawnWideClickRadius, clickParams, source);
         }
