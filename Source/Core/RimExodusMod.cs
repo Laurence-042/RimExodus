@@ -365,6 +365,10 @@ namespace RimExodus
                     CheckRow(listing, "RimExodus_SettingsHomeRingLabel",
                         "RimExodus_SettingsHomeRingTip",
                         v => s.keepHomeRingAlive = v, s.keepHomeRingAlive);
+                    // 隐藏没有人的地图分组：殖民者栏不再为每张无人图留一个空框。
+                    CheckRow(listing, "RimExodus_SettingsHideEmptyMapsLabel",
+                        "RimExodus_SettingsHideEmptyMapsTip",
+                        v => s.hideEmptyMapGroups = v, s.hideEmptyMapGroups);
                     // 自动铺周边地图：0 = 交回本体按需预加载；调大能覆盖更远的拉远视野。
                     SliderRow(listing, "RimExodus_SettingsAutoRingLabel", "RimExodus_SettingsAutoRingTip",
                         s.autoLoadRing, 0, 5, v => s.autoLoadRing = (int)v, "{0:F0}");

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+
+  <RimExodus_SeamlessTileMap.label>无缝地块</RimExodus_SeamlessTileMap.label>
+  <RimExodus_SeamlessTileMap.description>沿六边形接缝与相邻地块连成一片的世界地块地图。可以从地图边界直接走进相邻地块，不需要组建远行队。</RimExodus_SeamlessTileMap.description>
+
+</LanguageData>

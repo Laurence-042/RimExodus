@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+
+  <RimExodus_SeamlessEnterSpot.label>无缝地块入口</RimExodus_SeamlessEnterSpot.label>
+  <RimExodus_SeamlessEnterSpot.description>无缝地块边界的入口点。单位走到这里会跨入相邻的无缝地块地图。</RimExodus_SeamlessEnterSpot.description>
+  <RimExodus_VoidRockLink.label>虚空岩壁衔接</RimExodus_VoidRockLink.label>
+  <RimExodus_VoidRockLink.description>不可见的连接体，用来让岩壁贴图在接缝两侧保持连续。</RimExodus_VoidRockLink.description>
+
+</LanguageData>

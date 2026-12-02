@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <LanguageData>
   <!-- Seamless tile border zone: player cannot build within N cells of the polygon edge to prevent seam-stranding exploits. -->
   <RimExodus_BorderNoBuild>Cannot build in the seamless tile border zone.</RimExodus_BorderNoBuild>
@@ -21,6 +21,7 @@
   <RimExodus_SettingsGroupGeneration>Map generation</RimExodus_SettingsGroupGeneration>
   <RimExodus_SettingsGroupDormancy>Map rolling dormancy (performance)</RimExodus_SettingsGroupDormancy>
   <RimExodus_SettingsGroupCombat>Cross-map combat</RimExodus_SettingsGroupCombat>
+  <RimExodus_SeamlessTileMapLabel>Seamless tile map</RimExodus_SeamlessTileMapLabel>
   <RimExodus_SettingsGroupBorderless>Endless world</RimExodus_SettingsGroupBorderless>
   <RimExodus_SettingsGroupAdvanced>Advanced / diagnostics</RimExodus_SettingsGroupAdvanced>
   <RimExodus_SettingsBorderlessIntro>Load the maps around you automatically, so the world in your eyes never ends.</RimExodus_SettingsBorderlessIntro>
@@ -44,6 +45,8 @@ Far-away maps still rest to save performance, and a map you put to sleep by hand
   <RimExodus_SettingsHomeRingTip>When on, even if no one is left on the map, the ring of maps around your home will not be deleted automatically, so the view will not suddenly turn black when you come back.
 
 Deleting a map by hand from the world map still works.</RimExodus_SettingsHomeRingTip>
+  <RimExodus_SettingsHideEmptyMapsLabel>Hide map groups with nobody on them</RimExodus_SettingsHideEmptyMapsLabel>
+  <RimExodus_SettingsHideEmptyMapsTip>When on, the colonist bar stops drawing a group box for maps that have no one of yours on them (your home and the map you are currently viewing are kept). The maps still exist and can still be entered from the world map; they just stop taking up bar space.\n\nWhen off, every map gets a group box again, like vanilla. Default: ON.</RimExodus_SettingsHideEmptyMapsTip>
   <RimExodus_SettingsAutoRingLabel>Prepare the maps around you: {0} ring(s)</RimExodus_SettingsAutoRingLabel>
   <RimExodus_SettingsAutoRingTip>When on, this many rings of neighboring maps are prepared in advance around the map you are on (0 = none).
 

@@ -347,6 +347,14 @@ namespace RimExodus
         public bool keepHomeRingAlive = true;
 
         /// <summary>
+        /// 隐藏没有人的地图分组（2026-12，默认 true，受总开关门控）：殖民者栏里"非玩家家园且
+        /// 没有玩家阵营 pawn"的图整组隐藏；家园与当前正在看的图始终保留。地图本身仍在、仍可从
+        /// 世界图进入，只是不再占栏位。关闭后回到"每张图一个分组框"的原版观感；
+        /// 本项与设置页外的 PlaySettings 小开关（hideEmptyColonistBarGroups）互不覆盖。
+        /// </summary>
+        public bool hideEmptyMapGroups = true;
+
+        /// <summary>
         /// 周边自动铺图环数（2026-12，默认 1，范围 0–5）：围绕每张有效地图（家园 / 有玩家阵营
         /// pawn）预生成 N 圈空白地块。0 = 不预生成（完全交回本体的按需预加载）。
         /// 环数越大，镜头拉远/超宽屏时已画区域铺得越远，代价是每多一圈多若干张 250×250 地图的
@@ -389,6 +397,7 @@ namespace RimExodus
             Scribe_Values.Look(ref autoLoadRing, "autoLoadRing", 1);
             if (autoLoadRing < 0) autoLoadRing = 0;
             if (autoLoadRing > 5) autoLoadRing = 5;
+            Scribe_Values.Look(ref hideEmptyMapGroups, "hideEmptyMapGroups", true);
             Scribe_Values.Look(ref holdPawnAtSeam, "holdPawnAtSeam", true);
             Scribe_Values.Look(ref blockCrossMapMeleeFallback, "blockCrossMapMeleeFallback", true);
             Scribe_Values.Look(ref skipSpecialTreesOnSeamlessMaps, "skipSpecialTreesOnSeamlessMaps", true);

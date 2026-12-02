@@ -21,6 +21,7 @@
   <RimExodus_SettingsGroupGeneration>地图生成</RimExodus_SettingsGroupGeneration>
   <RimExodus_SettingsGroupDormancy>地图滚动休眠（性能）</RimExodus_SettingsGroupDormancy>
   <RimExodus_SettingsGroupCombat>跨图战斗</RimExodus_SettingsGroupCombat>
+  <RimExodus_SeamlessTileMapLabel>无缝地块</RimExodus_SeamlessTileMapLabel>
   <RimExodus_SettingsGroupBorderless>无边世界</RimExodus_SettingsGroupBorderless>
   <RimExodus_SettingsGroupAdvanced>高级 / 诊断</RimExodus_SettingsGroupAdvanced>
   <RimExodus_SettingsBorderlessIntro>自动加载周围地图，让眼中的世界无边无际。</RimExodus_SettingsBorderlessIntro>
@@ -44,6 +45,8 @@
   <RimExodus_SettingsHomeRingTip>打开后，哪怕这张地图上已经一个人都没有（只剩建筑和物品），家园周围那圈地图也不会被系统自动清掉，回来时四周不会突然变成黑色。
 
 世界地图上手动删除地图不受影响。</RimExodus_SettingsHomeRingTip>
+  <RimExodus_SettingsHideEmptyMapsLabel>隐藏没有人的地图分组</RimExodus_SettingsHideEmptyMapsLabel>
+  <RimExodus_SettingsHideEmptyMapsTip>打开后，顶部殖民者栏里那些没有自己人的地图分组会自动收起（家园和你正在看的那张图除外），地图还在、还能从世界图进去，只是不再占栏位。\n\n关掉后回到"每张地图一个分组框"的原版样子。默认：开。</RimExodus_SettingsHideEmptyMapsTip>
   <RimExodus_SettingsAutoRingLabel>自动铺好周围地图：{0} 圈</RimExodus_SettingsAutoRingLabel>
   <RimExodus_SettingsAutoRingTip>打开后，你所在的地图周围会自动提前准备好这么多圈邻图（0 = 不准备）。
 
