@@ -14,6 +14,8 @@ If what you’re really asking is whether I’ll make more RimWorld mods in the 
 well, I guess, maybe, probably... yes? Honestly, creating RimWorld mods is sometimes even more fun than playing the game itself, and I do have some ideas for further utilizing the cross-map mechanics I developed for RimExodus. But don't get your hopes up too high; after all, I need to refocus on my own game development first. Even if it does get finished, it'll likely flop hard, and I'll just go back to being a corporate drone. Everyone knows how that life goes.
 
 1.1.9
+- 原版邻图渲染的帧宿主与物理相机协调已迁入 RimExodus Framework；RimExodus 只提交可见地图计划，跨缝焦点切换的画面行为不变。
+  Native neighbor-render frame host and physical-camera coordination now lives in RimExodus Framework. RimExodus only supplies visible-map plans, preserving the existing seam-focus behavior without a consumer-owned camera patch.
 - 开发说明：本次帧级黑屏修复参考了 MIT 许可的 RimExodus.Borderless；来源、版权与许可全文已加入 `THIRD_PARTY_NOTICES.md`。
   Development note: this frame-level black-screen fix was developed with reference to the MIT-licensed RimExodus.Borderless; its source, copyright notice, and full license text are now included in `THIRD_PARTY_NOTICES.md`.
 - 修复了同时使用 Vehicle Map Framework 时，载具内部地图与表面邻图在画面上重叠可能导致点击被错误交给表面邻图、载具内设备的右键交互消失的问题；重叠区域现在优先响应载具内部地图。（Map Vehicles – Ocean Expansion 的木筏桨场景由 @Bolt ⚡ 报告）
