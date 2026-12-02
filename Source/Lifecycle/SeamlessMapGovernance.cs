@@ -75,6 +75,51 @@ namespace RimExodus
         }
 
         /// <summary>
+        /// 有效地图（2026-12，无边世界）：家园，或图上有玩家阵营 spawned pawn。
+        ///
+        /// 这是"玩家在世界上真的有立足点"的唯一口径，消费方 = 连续摄像头的可活动范围、
+        /// 周边自动铺图、视野覆盖守卫。与 governor 的保活条件同义（CurrentMap 例外由各消费方
+        /// 自行表达，不并入本判定）：唯一的 pawn 死后，该图既不再算有效地图，也不再是休眠
+        /// 距离源——两边口径必须一致，否则会出现"相机以为还有地图、休眠却已按无人处理"的打架。
+        /// </summary>
+        internal static bool IsEffectiveMap(Map map)
+        {
+            return map != null && !map.Disposed && (IsProtectedHome(map) || HasPlayerPawn(map));
+        }
+
+        /// <summary>
+        /// 锚点圈（2026-12，无边世界）：与家园或当前地图世界相邻的**空白地块图**。
+        ///
+        /// 只用于滚动删除的第二道豁免（governor 删除分支）：距离源是
+        /// <see cref="HasPlayerPawn"/>，唯一的 pawn 死后源集合为空，所有受管辖地图都按
+        /// "无穷远"处理——家园周围那圈遮虚空的地块图会被整圈滚动删除，而玩家还站在家园图上，
+        /// 四周立刻变黑（删图不可逆）。
+        ///
+        /// 边界：家园自己由 <see cref="IsProtectedHome"/> 保活，不在这里处理；原生家族
+        /// （据点/营地/战场）的删除语义完全交回本体，避免影响"全员离开即删图"的原版行为；
+        /// Dev 显式删除走 `RemoveRollingMap` 直调，也不经过本判定。语义是"不许**滚动**删除"，
+        /// 不是"不许休眠"——锚点圈仍按 sleepHops 正常休眠/降频。
+        /// </summary>
+        internal static bool IsAnchorRing(Map map)
+        {
+            if (map == null || map.Disposed || !IsGoverned(map) || IsProtectedHome(map)) return false;
+            if (!(map.Parent is MapParent_SeamlessTile)) return false;
+            var tile = SeamlessTileRegistry.GetMapWorldTile(map);
+            if (!tile.Valid || Find.WorldGrid == null || Find.World?.worldObjects == null) return false;
+            var neighbors = new System.Collections.Generic.List<PlanetTile>();
+            Find.WorldGrid.GetTileNeighbors(tile, neighbors);
+            for (var i = 0; i < neighbors.Count; i++)
+            {
+                if (!neighbors[i].Valid) continue;
+                var anchor = Find.World.worldObjects.MapParentAt(neighbors[i])?.Map;
+                if (anchor == null || anchor.Disposed || anchor == map) continue;
+                if (!IsProtectedHome(anchor) && anchor != Find.CurrentMap) continue;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>
         /// 图上是否有玩家阵营 spawned pawn（2026-08 收口："有人"判定的唯一出处）。
         /// 消费方 = governor 距离源（Sweep 的 sources 构建）与世界图三态图标（TileWorldIcons）——
         /// 上层勿再自写 pawn 遍历（曾散落两份致口径漂移：图标首版用 AllPawnsSpawnedCount 把

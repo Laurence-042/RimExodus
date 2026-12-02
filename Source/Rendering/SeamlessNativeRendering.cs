@@ -31,6 +31,10 @@ namespace RimExodus
 
         private void PrepareFrame()
         {
+            // 焦点跟随必须在本帧宿主冻结之前完成：帧内切图虽然被 SeamlessNativeRenderFrame
+            // 兜得住，但本帧仍会继续用旧宿主绘制（多花一帧）。放在帧起点，计划、宿主与相机
+            // 从第一帧起就一致。与 native 渲染开关无关（legacy 路径同样需要这一帧起点）。
+            SeamlessCameraFocusFollow.Tick();
             // Freeze the host/camera pair before REF collects plans. A CurrentMap change in the
             // following game tick remains a logical change, while this physical render frame keeps
             // the coordinate system in which its already-started submissions were prepared.
