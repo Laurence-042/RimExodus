@@ -92,6 +92,9 @@ namespace RimExodus
             }
             // 视野四角是否仍在已渲染地图里；露出去就先挪镜头、再收视野（只在这两者都失控时才动）。
             SeamlessCameraCoverageGuard.Tick(__instance);
+            // 镜头在动：补唤醒当前图的休眠邻圈（每秒一次），并给靠近接缝的方向提前解冻对端。
+            SeamlessWorldCoverage.EnsureVisibleRingAwake();
+            SeamlessWorldCoverage.PrewarmApproach();
         }
     }
 }
