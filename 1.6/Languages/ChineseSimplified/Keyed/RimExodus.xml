@@ -24,7 +24,10 @@
   <RimExodus_SettingsGroupBorderless>无边世界</RimExodus_SettingsGroupBorderless>
   <RimExodus_SettingsGroupAdvanced>高级 / 诊断</RimExodus_SettingsGroupAdvanced>
   <RimExodus_SettingsBorderlessIntro>自动加载周围地图，让眼中的世界无边无际。</RimExodus_SettingsBorderlessIntro>
-  <RimExodus_SettingsBorderlessIntroTip>这些功能默认都开着；哪一项用不习惯，单独关掉就行。</RimExodus_SettingsBorderlessIntroTip>
+  <RimExodus_SettingsBorderlessIntroTip>打开上面的「开启无边世界模式」后，下面这些功能才会生效；哪一项用不习惯，单独关掉就行。</RimExodus_SettingsBorderlessIntroTip>
+  <RimExodus_SettingsEndlessMasterLabel>开启无边世界模式</RimExodus_SettingsEndlessMasterLabel>
+  <RimExodus_SettingsEndlessMasterTip>打开后，下面这些功能才会生效。\n\n关掉就等于回到原版的样子：选项都会变灰、点了也没反应，但之前的选择会记住，重新打开就原样恢复。默认关闭。</RimExodus_SettingsEndlessMasterTip>
+  <RimExodus_SettingsEndlessMasterOff>无边世界模式已关闭，下面的选项暂不生效。</RimExodus_SettingsEndlessMasterOff>
   <RimExodus_SettingsContinuousCameraLabel>镜头能一路走向邻图</RimExodus_SettingsContinuousCameraLabel>
   <RimExodus_SettingsContinuousCameraTip>打开后，镜头可以一直往邻图方向推过去，画面跟着连成一片，不会在边界处停住。
 

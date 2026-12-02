@@ -21,7 +21,7 @@ namespace RimExodus
             if (map == null || map.Disposed) return false;
             var current = Find.CurrentMap;
             if (current == null || current.Disposed || current == map) return false;
-            if (!(RimExodusMod.Settings?.keepVisibleRingAwake ?? false)) return false;
+            if (!EndlessWorld.Enabled || !(RimExodusMod.Settings?.keepVisibleRingAwake ?? false)) return false;
             try
             {
                 var neighbors = SeamlessTileGraph.GetAllNeighbors(current);
@@ -72,6 +72,7 @@ namespace RimExodus
         /// </summary>
         internal static void WakeVisibleRing(Map current, string reason)
         {
+            if (!EndlessWorld.Enabled) return;
             if (RimExodusMod.Settings?.keepVisibleRingAwake != true) return;
             if (current == null || current.Disposed || Find.World == null || Find.WorldGrid == null) return;
             var tile = current.Tile;

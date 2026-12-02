@@ -33,6 +33,7 @@ namespace RimExodus
             try
             {
                 if (RimExodusMod.Settings?.skipSpecialTreesOnSeamlessMaps != true) return true;
+                if (!EndlessWorld.Enabled) return true;
                 // 只有地块图会走分帧增量生成；这些图在生成时没有玩家起始点。
                 if (!(map?.Parent is MapParent_SeamlessTile)) return true;
 #if RIMWORLD_1_7

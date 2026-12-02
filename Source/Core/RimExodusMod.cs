@@ -329,10 +329,26 @@ namespace RimExodus
                 case SettingsTab.Borderless:
                     // ===== tab：无边世界 =====
                     // 本页收拢"视野里永远不露虚空"相关能力（移植自 RimExodus.Borderless，MIT）。
-                    // 原则：每一项都能单独关闭回到原版行为，便于 A/B 与排障；默认值见各项 tooltip。
+                    // 原则：总开关一键回到原版；关掉时子选项保留原值、整页变灰不生效，重开即恢复。
                     listing.Label("RimExodus_SettingsBorderlessIntro".Translate(),
                         -1f, new TipSignal("RimExodus_SettingsBorderlessIntroTip".Translate()));
                     listing.Gap(6f);
+                    // 总开关（2026-12）：门控整页；消费方统一读 EndlessWorld.Enabled。
+                    CheckRow(listing, "RimExodus_SettingsEndlessMasterLabel",
+                        "RimExodus_SettingsEndlessMasterTip",
+                        v => s.endlessWorldEnabled = v, s.endlessWorldEnabled);
+                    if (!s.endlessWorldEnabled)
+                    {
+                        listing.Label("RimExodus_SettingsEndlessMasterOff".Translate());
+                        listing.Gap(2f);
+                    }
+                    // 关掉时：子控件不可点，并整体降透明度（RimWorld 的 checkbox/slider 不会因为
+                    // GUI.enabled 自动变灰，必须自己给 GUI.color，否则玩家看不出这些是禁用的）。
+                    var disabledTop = listing.CurHeight;
+                    var previousEnabled = GUI.enabled;
+                    var previousColor = GUI.color;
+                    GUI.enabled = s.endlessWorldEnabled;
+                    GUI.color = s.endlessWorldEnabled ? Color.white : new Color(1f, 1f, 1f, 0.45f);
                     // 连续摄像头：并集夹取 + 焦点跟随（有 A/B 需要可单独关掉）。
                     CheckRow(listing, "RimExodus_SettingsContinuousCameraLabel",
                         "RimExodus_SettingsContinuousCameraTip",
@@ -364,6 +380,15 @@ namespace RimExodus
                     CheckRow(listing, "RimExodus_SettingsSpecialTreesLabel",
                         "RimExodus_SettingsSpecialTreesTip",
                         v => s.skipSpecialTreesOnSeamlessMaps = v, s.skipSpecialTreesOnSeamlessMaps);
+                    GUI.color = previousColor;
+                    GUI.enabled = previousEnabled;
+                    // 整页变灰：文字已按 GUI.color 淡化，这里再蒙一层薄暗，让勾选/滑条也统一成"禁用"观感
+                    // （RimWorld 的 checkbox 勾选贴图不跟随 GUI.color，只淡化文字仍然显得像可用）。
+                    if (!s.endlessWorldEnabled)
+                    {
+                        Widgets.DrawBoxSolid(new Rect(0f, disabledTop, viewRect.width,
+                            listing.CurHeight - disabledTop), new Color(0f, 0f, 0f, 0.35f));
+                    }
                     break;
 
                 case SettingsTab.Advanced:

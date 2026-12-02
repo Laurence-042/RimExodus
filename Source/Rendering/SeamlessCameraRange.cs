@@ -41,11 +41,12 @@ namespace RimExodus
 
         internal static int RectCount => rects.Count;
 
-        /// <summary>连续摄像头是否接管（设置开启 + 当前地图有效 + 相机私有字段可解析）。</summary>
+        /// <summary>连续摄像头是否接管（总开关 + 设置开启 + 当前地图有效 + 相机私有字段可解析）。</summary>
         internal static bool Enabled
         {
             get
             {
+                if (!EndlessWorld.Enabled) return false;
                 if (RimExodusMod.Settings?.continuousCamera != true) return false;
                 if (Current.Game == null) return false;
                 var map = Find.CurrentMap;

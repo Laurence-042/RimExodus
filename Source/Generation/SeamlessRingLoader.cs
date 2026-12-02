@@ -62,6 +62,7 @@ namespace RimExodus
 
         public override void GameComponentTick()
         {
+            if (!EndlessWorld.Enabled) return;
             if (Current.Game == null || Find.World == null || Find.WorldGrid == null
                 || Find.TickManager == null) return;
             var rings = RimExodusMod.Settings?.autoLoadRing ?? 0;

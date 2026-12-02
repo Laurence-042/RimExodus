@@ -48,7 +48,8 @@ namespace RimExodus
         private static Map rectMap;
         private static int lastWarnFrame = -1000;
 
-        internal static bool Enabled => RimExodusMod.Settings?.cameraCoverageGuard == true;
+        internal static bool Enabled => EndlessWorld.Enabled
+            && RimExodusMod.Settings?.cameraCoverageGuard == true;
 
         /// <summary>`CameraDriver.Update` 的 Postfix 调用（位置与缩放都已由原版与并集夹取写好）。</summary>
         internal static void Tick(CameraDriver driver)

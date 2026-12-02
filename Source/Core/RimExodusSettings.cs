@@ -309,6 +309,13 @@ namespace RimExodus
         // 本组设置只在"地图集合/相机"层生效，全部可单独关闭回到原版行为。
 
         /// <summary>
+        /// 无边世界总开关（2026-12，默认 false = 原版行为）：开启后本页子选项才生效；
+        /// 关闭时所有子选项一律不生效（值保留），等价于一键回到原版。
+        /// 消费方统一经 <see cref="EndlessWorld.Enabled"/> 读取。
+        /// </summary>
+        public bool endlessWorldEnabled = false;
+
+        /// <summary>
         /// 连续摄像头（2026-12，默认 true）：镜头可跨接缝连续平移，活动范围 = 所有**有效地图**
         /// （家园 / 有玩家阵营 pawn）方框的并集，而不是当前地图的 `[2, size-2]`。
         /// 镜头中心进入另一张有效地图的方框时，焦点自动跟随（走原版 CurrentMap setter），
@@ -374,6 +381,7 @@ namespace RimExodus
         {
             Scribe_Values.Look(ref serializeBaseSnapshots, "serializeBaseSnapshots", true);
             Scribe_Values.Look(ref regenerateMissingSnapshots, "regenerateMissingSnapshots", true);
+            Scribe_Values.Look(ref endlessWorldEnabled, "endlessWorldEnabled", false);
             Scribe_Values.Look(ref continuousCamera, "continuousCamera", true);
             Scribe_Values.Look(ref cameraCoverageGuard, "cameraCoverageGuard", true);
             Scribe_Values.Look(ref keepVisibleRingAwake, "keepVisibleRingAwake", true);

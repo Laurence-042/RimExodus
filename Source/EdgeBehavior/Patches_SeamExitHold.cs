@@ -28,7 +28,7 @@ namespace RimExodus
         private static bool Prefix(Pawn __instance, bool allowedToJoinOrCreateCaravan)
         {
             if (!allowedToJoinOrCreateCaravan) return true;
-            if (RimExodusMod.Settings?.holdPawnAtSeam != true) return true;
+            if (!EndlessWorld.Enabled || RimExodusMod.Settings?.holdPawnAtSeam != true) return true;
 
             var pawn = __instance;
             var map = pawn?.Map;

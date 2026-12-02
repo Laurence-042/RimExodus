@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <LanguageData>
   <!-- Seamless tile border zone: player cannot build within N cells of the polygon edge to prevent seam-stranding exploits. -->
   <RimExodus_BorderNoBuild>Cannot build in the seamless tile border zone.</RimExodus_BorderNoBuild>
@@ -24,7 +24,10 @@
   <RimExodus_SettingsGroupBorderless>Endless world</RimExodus_SettingsGroupBorderless>
   <RimExodus_SettingsGroupAdvanced>Advanced / diagnostics</RimExodus_SettingsGroupAdvanced>
   <RimExodus_SettingsBorderlessIntro>Load the maps around you automatically, so the world in your eyes never ends.</RimExodus_SettingsBorderlessIntro>
-  <RimExodus_SettingsBorderlessIntroTip>Everything here is on by default. Turn off only the parts you do not like.</RimExodus_SettingsBorderlessIntroTip>
+  <RimExodus_SettingsBorderlessIntroTip>These options take effect after you turn on "Enable Endless world mode" above. Turn off only the parts you do not like.</RimExodus_SettingsBorderlessIntroTip>
+  <RimExodus_SettingsEndlessMasterLabel>Enable Endless world mode</RimExodus_SettingsEndlessMasterLabel>
+  <RimExodus_SettingsEndlessMasterTip>When on, the features below take effect.\n\nWhen off, the game behaves like vanilla: the options grey out and stop responding, but your previous choices are kept and come back when you turn it on again. Off by default.</RimExodus_SettingsEndlessMasterTip>
+  <RimExodus_SettingsEndlessMasterOff>Endless world mode is off; the options below have no effect.</RimExodus_SettingsEndlessMasterOff>
   <RimExodus_SettingsContinuousCameraLabel>Camera can follow you into neighboring maps</RimExodus_SettingsContinuousCameraLabel>
   <RimExodus_SettingsContinuousCameraTip>When on, you can keep pushing the camera past the edge of the current map: the view continues over the neighboring land instead of stopping at the border.
 

@@ -37,7 +37,7 @@ namespace RimExodus
             try
             {
                 if (__result == null || pawn?.Map == null) return;
-                if (RimExodusMod.Settings?.blockCrossMapMeleeFallback != true) return;
+                if (!EndlessWorld.Enabled || RimExodusMod.Settings?.blockCrossMapMeleeFallback != true) return;
                 // 玩家阵营（含殖民者、殖民地动物/机械体）的跨图行为原样保留。
                 var faction = pawn.Faction;
                 if (faction != null && faction.IsPlayer) return;
