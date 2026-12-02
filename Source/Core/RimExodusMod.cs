@@ -175,7 +175,7 @@ namespace RimExodus
         /// <summary>设置窗口当前 tab（2026-08 分割线改 tab，GL 同款 TabDrawer——分割线不够醒目）。</summary>
         private SettingsTab settingsTab = SettingsTab.Generation;
 
-        private enum SettingsTab { Generation, Dormancy, Combat, Advanced }
+        private enum SettingsTab { Generation, Dormancy, Combat, Borderless, Advanced }
 
         /// <summary>设置窗口滚动位置（个别 tab 内容超出窗口时兜底，2026-08）。</summary>
         private Vector2 settingsScrollPosition = Vector2.zero;
@@ -202,6 +202,8 @@ namespace RimExodus
                     () => settingsTab = SettingsTab.Dormancy, settingsTab == SettingsTab.Dormancy),
                 new TabRecord("RimExodus_SettingsGroupCombat".Translate(),
                     () => settingsTab = SettingsTab.Combat, settingsTab == SettingsTab.Combat),
+                new TabRecord("RimExodus_SettingsGroupBorderless".Translate(),
+                    () => settingsTab = SettingsTab.Borderless, settingsTab == SettingsTab.Borderless),
                 new TabRecord("RimExodus_SettingsGroupAdvanced".Translate(),
                     () => settingsTab = SettingsTab.Advanced, settingsTab == SettingsTab.Advanced),
             };
@@ -322,6 +324,46 @@ namespace RimExodus
                     {
                         Find.WindowStack.Add(new RangeCurveEditorDialog());
                     }
+                    break;
+
+                case SettingsTab.Borderless:
+                    // ===== tab：无边世界 =====
+                    // 本页收拢"视野里永远不露虚空"相关能力（移植自 RimExodus.Borderless，MIT）。
+                    // 原则：每一项都能单独关闭回到原版行为，便于 A/B 与排障；默认值见各项 tooltip。
+                    listing.Label("RimExodus_SettingsBorderlessIntro".Translate(),
+                        -1f, new TipSignal("RimExodus_SettingsBorderlessIntroTip".Translate()));
+                    listing.Gap(6f);
+                    // 连续摄像头：并集夹取 + 焦点跟随（有 A/B 需要可单独关掉）。
+                    CheckRow(listing, "RimExodus_SettingsContinuousCameraLabel",
+                        "RimExodus_SettingsContinuousCameraTip",
+                        v => s.continuousCamera = v, s.continuousCamera);
+                    // 视野覆盖守卫：只在视野四角真的越出已画区域时动手。
+                    CheckRow(listing, "RimExodus_SettingsCameraCoverageLabel",
+                        "RimExodus_SettingsCameraCoverageTip",
+                        v => s.cameraCoverageGuard = v, s.cameraCoverageGuard);
+                    // 可见邻图不休眠：把"这一帧正在画的邻图"从休眠档提到降频档。
+                    CheckRow(listing, "RimExodus_SettingsVisibleRingLabel",
+                        "RimExodus_SettingsVisibleRingTip",
+                        v => s.keepVisibleRingAwake = v, s.keepVisibleRingAwake);
+                    // 家园一圈保活：唯一 pawn 死后，家园周围那圈遮虚空的地块图不被滚动删除。
+                    CheckRow(listing, "RimExodus_SettingsHomeRingLabel",
+                        "RimExodus_SettingsHomeRingTip",
+                        v => s.keepHomeRingAlive = v, s.keepHomeRingAlive);
+                    // 自动铺周边地图：0 = 交回本体按需预加载；调大能覆盖更远的拉远视野。
+                    SliderRow(listing, "RimExodus_SettingsAutoRingLabel", "RimExodus_SettingsAutoRingTip",
+                        s.autoLoadRing, 0, 5, v => s.autoLoadRing = (int)v, "{0:F0}");
+                    // 接缝扣留：对端没生成时，走到接缝不再被原版送进远行队。
+                    CheckRow(listing, "RimExodus_SettingsHoldSeamLabel",
+                        "RimExodus_SettingsHoldSeamTip",
+                        v => s.holdPawnAtSeam = v, s.holdPawnAtSeam);
+                    // 跨图近战兜底拦截：修 "started 10 jobs in one tick"。
+                    CheckRow(listing, "RimExodus_SettingsMeleeFallbackLabel",
+                        "RimExodus_SettingsMeleeFallbackTip",
+                        v => s.blockCrossMapMeleeFallback = v, s.blockCrossMapMeleeFallback);
+                    // 无缝图特殊树生成守卫：修 "Accessing player start spot" 红字刷屏。
+                    CheckRow(listing, "RimExodus_SettingsSpecialTreesLabel",
+                        "RimExodus_SettingsSpecialTreesTip",
+                        v => s.skipSpecialTreesOnSeamlessMaps = v, s.skipSpecialTreesOnSeamlessMaps);
                     break;
 
                 case SettingsTab.Advanced:

@@ -305,10 +305,85 @@ namespace RimExodus
         /// </summary>
         public bool regenerateMissingSnapshots = true;
 
+        // ===== 无边世界（2026-12，移植自 RimExodus.Borderless，MIT） =====
+        // 本组设置只在"地图集合/相机"层生效，全部可单独关闭回到原版行为。
+
+        /// <summary>
+        /// 连续摄像头（2026-12，默认 true）：镜头可跨接缝连续平移，活动范围 = 所有**有效地图**
+        /// （家园 / 有玩家阵营 pawn）方框的并集，而不是当前地图的 `[2, size-2]`。
+        /// 镜头中心进入另一张有效地图的方框时，焦点自动跟随（走原版 CurrentMap setter），
+        /// 该图的一圈邻图随即成为可画区域。关闭 = 完全回到原版 `[2, size-2]` 夹取与焦点语义。
+        /// </summary>
+        public bool continuousCamera = true;
+
+        /// <summary>
+        /// 视野覆盖守卫（2026-12，默认 true）：镜头视野的四角如果超出"当前图 + 已加载直接邻图"
+        /// 拼成的区域，就先把镜头往内挪（≤24 格），挪不动再把缩放收到刚好全覆盖（最多收 40%）。
+        /// 没有邻图参与绘制的普通地图整段早退——原版边界行为不在本守卫职责内。
+        /// </summary>
+        public bool cameraCoverageGuard = true;
+
+        /// <summary>
+        /// 可见邻图不整图休眠（2026-12，默认 true）：正在被画的直接邻图改走降频档而不是休眠。
+        /// 休眠按"玩家 pawn 的 BFS 距离"判定，与当前图无关：pawn 跨出当前图的那一 tick，
+        /// 当前图另外几个邻图会一步跨到距离 2 被休眠，接缝两端当帧变黑（离开方向半闪）。
+        /// 玩家手动休眠的地图不受影响。
+        /// </summary>
+        public bool keepVisibleRingAwake = true;
+
+        /// <summary>
+        /// 家园一圈保活（2026-12，默认 true）：与家园 / 当前地图世界相邻的空白地块图不参与
+        /// 滚动删除（仍可休眠）。距离源只有"图上有玩家 pawn"，唯一的 pawn 死后家园周围那圈
+        /// 遮虚空的地块图会被整圈删掉，玩家眼前立刻变黑（删图不可逆）。
+        /// 原生家族与 Dev 显式删除不受影响。
+        /// </summary>
+        public bool keepHomeRingAlive = true;
+
+        /// <summary>
+        /// 周边自动铺图环数（2026-12，默认 1，范围 0–5）：围绕每张有效地图（家园 / 有玩家阵营
+        /// pawn）预生成 N 圈空白地块。0 = 不预生成（完全交回本体的按需预加载）。
+        /// 环数越大，镜头拉远/超宽屏时已画区域铺得越远，代价是每多一圈多若干张 250×250 地图的
+        /// 生成与常驻内存。生成走 <see cref="SeamlessTilePreloader.QueuePreload"/> 的唯一入口。
+        /// </summary>
+        public int autoLoadRing = 1;
+
+        /// <summary>
+        /// 接缝扣留（2026-12，默认 true）：玩家 pawn 走到接缝、而对端世界地块**还没有地图**时，
+        /// 取消原版"走出地图 = 进/组远行队"的离场，排队生成对端并让 pawn 停在原地。
+        /// 对端已有图（含休眠图）时放行原版——那是本体自己的跨缝/撤离链，尤其不能拦经接缝
+        /// 撤离带主动组远行队。只扣住、不自动续走。
+        /// </summary>
+        public bool holdPawnAtSeam = true;
+
+        /// <summary>
+        /// 跨图近战兜底拦截（2026-12，默认 true）：只丢弃非玩家单位"最终 job = AttackMelee 且目标
+        /// 在另一张图"的兜底 job。原版 JobDriver 跨不过图，job 同 tick 失败 → 反复重选直到
+        /// "started 10 jobs in one tick"。本体的桥接 Goto、远程跨图射击、玩家的跨图命令都不受影响。
+        /// </summary>
+        public bool blockCrossMapMeleeFallback = true;
+
+        /// <summary>
+        /// 跳过无缝图上的特殊树生成（2026-12，默认 true）：分帧增量生成会把
+        /// <c>MapGenerator.PlayerStartSpot</c> 置 Invalid，而原版 <c>GenStep_SpecialTrees</c> 仍逐格读它，
+        /// 每个候选格打一条 "Accessing player start spot before setting it."（新殖民地 1210 条）。
+        /// 只在"地块图 + 起始点未设置"时跳过；玩家起始图与原生 parent 图照常生成特殊树。
+        /// </summary>
+        public bool skipSpecialTreesOnSeamlessMaps = true;
+
         public override void ExposeData()
         {
             Scribe_Values.Look(ref serializeBaseSnapshots, "serializeBaseSnapshots", true);
             Scribe_Values.Look(ref regenerateMissingSnapshots, "regenerateMissingSnapshots", true);
+            Scribe_Values.Look(ref continuousCamera, "continuousCamera", true);
+            Scribe_Values.Look(ref cameraCoverageGuard, "cameraCoverageGuard", true);
+            Scribe_Values.Look(ref keepVisibleRingAwake, "keepVisibleRingAwake", true);
+            Scribe_Values.Look(ref keepHomeRingAlive, "keepHomeRingAlive", true);
+            Scribe_Values.Look(ref autoLoadRing, "autoLoadRing", 1);
+            if (autoLoadRing < 0) autoLoadRing = 0;
+            if (autoLoadRing > 5) autoLoadRing = 5;
+            Scribe_Values.Look(ref holdPawnAtSeam, "holdPawnAtSeam", true);
+            Scribe_Values.Look(ref blockCrossMapMeleeFallback, "blockCrossMapMeleeFallback", true);
+            Scribe_Values.Look(ref skipSpecialTreesOnSeamlessMaps, "skipSpecialTreesOnSeamlessMaps", true);
             Scribe_Values.Look(ref borderPreloadDistance, "borderPreloadDistance", 15);
             Scribe_Values.Look(ref oceanMapSupportEnabled, "oceanMapSupportEnabled", true);
             Scribe_Values.Look(ref gravTideSeamlessEnabled, "gravTideSeamlessEnabled");

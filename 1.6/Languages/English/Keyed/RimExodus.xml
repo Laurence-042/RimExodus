@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <LanguageData>
   <!-- Seamless tile border zone: player cannot build within N cells of the polygon edge to prevent seam-stranding exploits. -->
   <RimExodus_BorderNoBuild>Cannot build in the seamless tile border zone.</RimExodus_BorderNoBuild>
@@ -21,7 +21,42 @@
   <RimExodus_SettingsGroupGeneration>Map generation</RimExodus_SettingsGroupGeneration>
   <RimExodus_SettingsGroupDormancy>Map rolling dormancy (performance)</RimExodus_SettingsGroupDormancy>
   <RimExodus_SettingsGroupCombat>Cross-map combat</RimExodus_SettingsGroupCombat>
+  <RimExodus_SettingsGroupBorderless>Endless world</RimExodus_SettingsGroupBorderless>
   <RimExodus_SettingsGroupAdvanced>Advanced / diagnostics</RimExodus_SettingsGroupAdvanced>
+  <RimExodus_SettingsBorderlessIntro>Load the maps around you automatically, so the world in your eyes never ends.</RimExodus_SettingsBorderlessIntro>
+  <RimExodus_SettingsBorderlessIntroTip>Everything here is on by default. Turn off only the parts you do not like.</RimExodus_SettingsBorderlessIntroTip>
+  <RimExodus_SettingsContinuousCameraLabel>Camera can follow you into neighboring maps</RimExodus_SettingsContinuousCameraLabel>
+  <RimExodus_SettingsContinuousCameraTip>When on, you can keep pushing the camera past the edge of the current map: the view continues over the neighboring land instead of stopping at the border.
+
+When off, the camera stays inside the current map.</RimExodus_SettingsContinuousCameraTip>
+  <RimExodus_SettingsCameraCoverageLabel>No black corners at the edge of the screen</RimExodus_SettingsCameraCoverageLabel>
+  <RimExodus_SettingsCameraCoverageTip>When on, zooming all the way out or pushing the camera onto a map corner will not tear the picture open and show black: the camera steps aside or zooms in a little to keep the view on land that is actually there.
+
+Ordinary maps with no neighbors are not affected.</RimExodus_SettingsCameraCoverageTip>
+  <RimExodus_SettingsVisibleRingLabel>The maps in front of you do not blink black</RimExodus_SettingsVisibleRingLabel>
+  <RimExodus_SettingsVisibleRingTip>When on, the ring of maps you are looking at will not vanish for a moment just because a colonist walked across a border.
+
+Far-away maps still rest to save performance, and a map you put to sleep by hand from the world map stays asleep.</RimExodus_SettingsVisibleRingTip>
+  <RimExodus_SettingsHomeRingLabel>The area around your home is never cleaned away</RimExodus_SettingsHomeRingLabel>
+  <RimExodus_SettingsHomeRingTip>When on, even if no one is left on the map, the ring of maps around your home will not be deleted automatically, so the view will not suddenly turn black when you come back.
+
+Deleting a map by hand from the world map still works.</RimExodus_SettingsHomeRingTip>
+  <RimExodus_SettingsAutoRingLabel>Prepare the maps around you: {0} ring(s)</RimExodus_SettingsAutoRingLabel>
+  <RimExodus_SettingsAutoRingTip>When on, this many rings of neighboring maps are prepared in advance around the map you are on (0 = none).
+
+More rings let the camera see farther when zoomed out, at the cost of more maps to generate and more memory. One ring is recommended.</RimExodus_SettingsAutoRingTip>
+  <RimExodus_SettingsHoldSeamLabel>Walking to the border does not turn you into a caravan</RimExodus_SettingsHoldSeamLabel>
+  <RimExodus_SettingsHoldSeamTip>When on, if a colonist reaches the edge of the map before the map on the other side is ready, they stop and wait instead of being dropped onto the world map as a caravan.
+
+If the other side already has a map nothing changes, and forming a caravan on purpose still works.</RimExodus_SettingsHoldSeamTip>
+  <RimExodus_SettingsMeleeFallbackLabel>Enemies no longer get stuck fighting across maps</RimExodus_SettingsMeleeFallbackLabel>
+  <RimExodus_SettingsMeleeFallbackTip>When on, enemies chasing your colonists from the next map over will not keep retrying a melee attack they can never reach, so the log will not fill up with red errors.
+
+Your own orders, ranged attacks and normal cross-map chases are unaffected.</RimExodus_SettingsMeleeFallbackTip>
+  <RimExodus_SettingsSpecialTreesLabel>No more red errors while new maps are made</RimExodus_SettingsSpecialTreesLabel>
+  <RimExodus_SettingsSpecialTreesTip>When on, the game will not flood the log with red errors about a tree that has nowhere to go while it prepares a new map.
+
+Your starting map and normal trees are unaffected.</RimExodus_SettingsSpecialTreesTip>
 
   <RimExodus_SettingsBorderPreloadLabel>Border preload distance: {0} cells</RimExodus_SettingsBorderPreloadLabel>
   <RimExodus_SettingsBorderPreloadTip>How many cells inward from the evacuation strip can trigger neighboring map loading. The first row toward the map center counts as 1. The strip itself does not count toward this distance: it can also trigger loading when seam evacuation is turned off. Set to 0 to disable preloading in either mode. Applies to movement destinations, or your current position while walking or driving in first person.\n\nHigher values trigger neighboring map loading more readily: loading slows the game down while it runs, and loaded maps keep consuming performance until they are put to sleep or deleted. Default: 15.</RimExodus_SettingsBorderPreloadTip>
