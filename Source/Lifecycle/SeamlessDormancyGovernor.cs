@@ -427,6 +427,18 @@ namespace RimExodus
                     //（首轮实现把弹窗策略留在本分支 = 显式删除路径不弹的霰弹残留，已收拢）。
                     if (SeamlessMapGovernance.CanRollingDelete(m))
                     {
+                        // 锚点圈保活（2026-12，无边世界）：与家园 / 当前地图世界相邻的空白地块图
+                        // 不参与滚动删除。距离源只有"图上有玩家 pawn"，唯一的 pawn 死后源集合为空，
+                        // 家园周围那一圈用来遮虚空的地块图会被按"无穷远"整圈删掉——玩家还在家园图上，
+                        // 四周立刻变黑。这里只拒绝删除（仍可休眠/降频），原生家族与显式 Dev 删除不受影响。
+                        if (RimExodusMod.Settings?.keepHomeRingAlive == true
+                            && SeamlessMapGovernance.IsAnchorRing(m))
+                        {
+                            if (RimExodusLog.Enabled(RimExodusLogModule.Dormancy))
+                                Log.Message("[RimExodus] Keep home ring: map " + m.uniqueID
+                                    + " (wt=" + tile + ") stays because it is adjacent to a home or the current map.");
+                            continue;
+                        }
                         m.GetComponent<SeamlessTileManager>()?.RemoveRollingMap(m.Parent);
                     }
                     continue;

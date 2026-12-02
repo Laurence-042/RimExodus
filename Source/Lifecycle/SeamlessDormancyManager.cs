@@ -81,6 +81,13 @@ namespace RimExodus
         {
             if (map == null || map.Disposed || dormantMaps.Contains(map)) return;
 
+            // 正在被画的直接邻图不整图休眠（2026-12，无边世界）：渲染只画"当前图 + 非休眠直接
+            // 邻图"，而休眠判据是玩家 pawn 的 BFS 距离、与"当前图是谁"无关。pawn 这一步跨出当前图时，
+            // 当前图另外几个邻图相对 pawn 变成距离 2 → 当 tick 休眠 → 它们填在接缝两端的像素当帧
+            // 变黑（"离开方向半闪、回程不闪"的真因）。这里改落到降频档：画面留得住，模拟照样省 CPU。
+            // 玩家手动休眠是显式操作，尊重（此时黑边是本人选择的结果）。
+            if (!manual && SeamlessWorldCoverage.TryHoldVisibleRing(map, reason)) return;
+
             // 降频 → 休眠升档：tick 注册即将全摘，降频集合一并清（保持三档互斥）。
             // restoreTicks:false（2026-09 摘表互斥）：图马上整表全摘，此刻恢复注册无意义、
             // 且若 0% 凝固摘过表会造成与 Wake 重注册的双注册（RegisterThing 无去重）。

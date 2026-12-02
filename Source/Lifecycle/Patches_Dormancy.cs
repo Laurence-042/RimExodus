@@ -112,6 +112,12 @@ namespace RimExodus
                 {
                     SeamlessTickThrottle.Unthrottle(value, "entering map (CurrentMap switch)");
                 }
+                // 新当前图的一圈邻图必须可画：休眠的直接邻图在这里补唤醒（手动休眠的尊重不动）。
+                // 只唤醒一次，改档与距离策略仍归 governor（下一轮会把它们按可见邻图降到降频档）。
+                if (value != null && !value.Disposed)
+                {
+                    SeamlessWorldCoverage.WakeVisibleRing(value, "neighbor of current map (CurrentMap switch)");
+                }
             }
         }
 
