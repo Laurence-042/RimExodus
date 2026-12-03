@@ -39,6 +39,10 @@ namespace RimExodus
             if (Time.frameCount < suppressUntilFrame) return;
             var current = Find.CurrentMap;
             if (current == null || current.Disposed) return;
+            // 只在两张图**都**是有效地图（家园 / 有玩家 pawn）之间自动切：玩家点进一张没有人的
+            // 邻图看动物/物体时，镜头中心偶尔移出它的方框也不该被自动拽回殖民地——Borderless 的
+            // 原始口径就是"两边都有效"（2026-12-03 用户实测：只查目标侧会随机取消焦点）。
+            if (!SeamlessMapGovernance.IsEffectiveMap(current)) return;
             var driver = Find.CameraDriver;
             if (driver == null) return;
 
