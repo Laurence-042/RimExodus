@@ -180,9 +180,11 @@ namespace RimExodus
             {
                 var m = Find.Maps[i];
                 if (m == null || m.Disposed || m.IsPocketMap) continue;
-                // 当前地图始终计入并集：玩家可能通过世界图/殖民者栏查看一张尚无玩家的邻图，
-                // 此时不该把镜头拽回"有效地图"那一边（原版也不阻止你查看任何已加载地图）。
-                if (m != host && !SeamlessMapGovernance.IsEffectiveMap(m)) continue;
+                // 只有有效地图（家园 / 有玩家 pawn）进入活动范围。当前地图若是无效邻图，焦点可以
+                // 停在它上面（看接缝附近的生物/物体），但镜头仍夹在最近的有效地图里——否则范围会
+                // 扩到无效图，被推到它没有加载邻图的边缘时就会露出未加载区域。
+                // （2026-12-03 用户定案：严格只按有效图，当前图不扩范围。）
+                if (!SeamlessMapGovernance.IsEffectiveMap(m)) continue;
                 var tile = SeamlessTileRegistry.GetMapWorldTile(m);
                 if (!tile.Valid || tile.Layer != host.Tile.Layer) continue;
 
