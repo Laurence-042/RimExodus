@@ -179,14 +179,19 @@ namespace RimExodus
                 // 休眠图过滤（既定设计，常开）+ 空组过滤（hideEmptyColonistBarGroups 开关，默认关 =
                 // 原生行为，2026-08 增）：非玩家家且无玩家 pawn 的图整组隐藏。玩家家含空家保留
                 // = 原版"空家仍显示可切图"语义。空组口径与 AllIncidentTargets 过滤②一致。
-                // 无边世界模式另有一项"隐藏没有人的地图分组"（默认开）；与 PlaySettings 小开关取并集。
-                // 两种来源都保留"家园 + 当前地图"（Borderless 口径：家园含空家，当前图是你正看着的那张）。
-                var hideEmpty = HideEmptyColonistBarGroups.Enabled
-                    || (EndlessWorld.Enabled && (RimExodusMod.Settings?.hideEmptyMapGroups ?? true));
+                // 空组过滤有两个来源：
+                // ① PlaySettings 小开关（本体 2026-08，默认关）：保留"家园 + 当前地图"（原版语义）。
+                // ② 无边世界页的 hideEmptyMapGroups（默认开）：只保留家园。当前正在看的空图也隐藏——
+                //    Borderless 的口径是"没有人、不是家园就永远不显示"，点进空邻图时不该冒出一个空框。
+                var hideEmptyUpstream = HideEmptyColonistBarGroups.Enabled;
+                var hideEmptyEndless = EndlessWorld.Enabled
+                    && (RimExodusMod.Settings?.hideEmptyMapGroups ?? true);
                 var currentMap = Find.CurrentMap;
                 var removed = entries.RemoveAll(e => e.map != null
                     && (SeamlessDormancyManager.IsDormant(e.map)
-                        || (hideEmpty && !e.map.IsPlayerHome && e.map != currentMap
+                        || (hideEmptyUpstream && !e.map.IsPlayerHome && e.map != currentMap
+                            && e.map.mapPawns.SpawnedPawnsInFaction(Faction.OfPlayer).Count == 0)
+                        || (hideEmptyEndless && !e.map.IsPlayerHome
                             && e.map.mapPawns.SpawnedPawnsInFaction(Faction.OfPlayer).Count == 0)));
                 if (removed <= 0) return;
 

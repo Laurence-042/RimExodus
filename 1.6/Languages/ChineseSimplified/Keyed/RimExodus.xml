@@ -46,7 +46,7 @@
 
 世界地图上手动删除地图不受影响。</RimExodus_SettingsHomeRingTip>
   <RimExodus_SettingsHideEmptyMapsLabel>隐藏没有人的地图分组</RimExodus_SettingsHideEmptyMapsLabel>
-  <RimExodus_SettingsHideEmptyMapsTip>打开后，顶部殖民者栏里那些没有自己人的地图分组会自动收起（家园和你正在看的那张图除外），地图还在、还能从世界图进去，只是不再占栏位。\n\n关掉后回到"每张地图一个分组框"的原版样子。默认：开。</RimExodus_SettingsHideEmptyMapsTip>
+  <RimExodus_SettingsHideEmptyMapsTip>打开后，顶部殖民者栏里那些没有自己人的地图分组会自动收起（只保留家园，正在看的空图也一样收起），地图还在、还能从世界图进去，只是不再占栏位。\n\n关掉后回到"每张地图一个分组框"的原版样子。默认：开。</RimExodus_SettingsHideEmptyMapsTip>
   <RimExodus_SettingsAutoRingLabel>自动铺好周围地图：{0} 圈</RimExodus_SettingsAutoRingLabel>
   <RimExodus_SettingsAutoRingTip>打开后，你所在的地图周围会自动提前准备好这么多圈邻图（0 = 不准备）。
 

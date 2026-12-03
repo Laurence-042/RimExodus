@@ -231,7 +231,7 @@ Windows 构建入口使用系统自带的 `powershell.exe`（Windows PowerShell 
 | Pre-generate surrounding maps | 1 | **同上**。围绕每张有效地图后台预生成 N 圈空白地块（0 = 关，1–5）。逐圈推进、只补没有 MapParent 的空白地块、失败 2500 tick 退避、单轮最多 24 张。每多一圈多若干张 250×250 地图的生成与常驻内存 |
 | Keep visible neighbors awake | 开 | **同上**。正在被画的直接邻图改走降频档而不是整图休眠：休眠按"距玩家单位的跳数"判定，与"当前看的是哪张图"无关，pawn 跨出当前图的那一 tick 会把另外几个邻图睡下、接缝当帧变黑。镜头移动时会补唤醒当前图的休眠邻圈；pawn 走近接缝（≤12 格）时提前解冻对端、连带唤醒它的邻圈，过缝那一下不再临时恢复整张图的 tick 表。世界图上的手动休眠仍然优先 |
 | Keep the ring around your home | 开 | **同上**。与家园 / 当前地图世界相邻的空白地块图不参与滚动删除（仍可休眠）。距离源只有"图上有玩家 pawn"，唯一 pawn 死后家园周围那圈遮虚空的地块图会被整圈删掉且不可逆；原生家族与 Dev 显式删除不受影响 |
-| Hide map groups with nobody on them | 开 | **同上**。顶部殖民者栏不再为"没有自己人"的地图留分组框（家园与当前正在看的地图始终保留）；地图本身仍在，可从世界图进入。关掉 = 每张图一个分组框的原版样子。与全局控制条里的同名小开关互不覆盖 |
+| Hide map groups with nobody on them | 开 | **同上**。顶部殖民者栏不再为"没有自己人"的地图留分组框（只保留家园；正在看的空图也一样隐藏）；地图本身仍在，可从世界图进入。关掉 = 每张图一个分组框的原版样子。与全局控制条里的同名小开关互不覆盖 |
 | Hold pawns at seams | 开 | **同上**。玩家单位走到接缝、而对端地块还没有任何地图时，取消原版"走出地图 = 进/组远行队"的离场，排队生成对端并让单位停在原地。对端已有图（含休眠）时放行原版，经接缝撤离带主动组远行队不受影响 |
 | Drop impossible cross-map melee jobs | 开 | **同上**。只丢弃"非玩家单位 + 最终 job = AttackMelee + 目标在另一张图"的原版兜底（JobDriver 跨不过图，同 tick 反复重选直到 `started 10 jobs in one tick`）。本体的桥接 Goto、远程跨图 Wait_Combat、玩家命令都不动 |
 | Skip special trees on seamless maps | 开 | **同上**。只对"地块图 + 起始点未设置"的生成跳过 `GenStep_SpecialTrees`：分帧增量生成会清空 `PlayerStartSpot`，原版特殊树步骤仍逐格读它，新殖民地一次刷 1210 条 `Accessing player start spot`。玩家起始图与原生 parent 图照常生成特殊树 |
