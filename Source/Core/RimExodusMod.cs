@@ -43,6 +43,7 @@ namespace RimExodus
             // 继承同一 range 字段）已稳定，早于任何玩家地图生成；CE 的运行时注入不改 range，
             // 先后无冲突。与 Ocean 不同处：快照支持开关/改值即时生效与还原，无需重启。
             LongEventHandler.ExecuteWhenFinished(SeamlessRangeCurve.Initialize);
+            LongEventHandler.ExecuteWhenFinished(WarnIfLegacyBorderlessLoaded);
 
             var harmony = new Harmony("RimExodus.SeamlessWorld");
             HarmonyInstance = harmony;
@@ -152,6 +153,26 @@ namespace RimExodus
             SeamlessPatchBinding.TryBind(harmony, "TileMutatorWorker_River.GetMapEdgeNodes",
                 () => AccessTools.Method(typeof(TileMutatorWorker_River), "GetMapEdgeNodes", new[] { typeof(Map), typeof(float) }),
                 typeof(Patch_TileMutatorWorker_River_GetMapEdgeNodes), "Prefix");
+        }
+
+        /// <summary>
+        /// 旧附属包 RimExodusBorderless 的兼容告警（2026-12-03）。Borderless 的能力已全部并入本体；
+        /// 两者同时启用会重复打同一批补丁（相机范围/焦点、休眠、帧修复、殖民者栏、Label），
+        /// 表现为接缝/地图边缘露虚空、镜头被两只手来回拽。这里只报一条明确日志，不强行禁用。
+        /// </summary>
+        private static void WarnIfLegacyBorderlessLoaded()
+        {
+            try
+            {
+                if (AccessTools.TypeByName("RimExodusBorderless.BorderlessMod") == null) return;
+                Log.ErrorOnce("[RimExodus] RimExodusBorderless is still enabled. Its features are now part of "
+                    + "RimExodus itself; loading both double-applies the camera/dormancy/frame patches and can "
+                    + "show void at seams or map edges. Disable RimExodusBorderless and restart.", 0x52454339);
+            }
+            catch (Exception ex)
+            {
+                Log.WarningOnce("[RimExodus] Legacy companion check failed: " + ex.Message, 0x5245433A);
+            }
         }
 
         private static void ReportBindings(Harmony harmony)
