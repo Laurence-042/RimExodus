@@ -1,4 +1,5 @@
 using RimWorld;
+using RimExodus.Maps;
 using UnityEngine;
 using Verse;
 
@@ -51,7 +52,7 @@ namespace RimExodus
             // 从新地图 rememberedCameraPos 同时恢复位置+缩放，只靠 JumpToCurrentMapLoc 恢复位置不够。
             // CameraDriver.MapPosition 是取整格；相机本身使用浮点 rootPos。保留小数可避免
             // 反复跨缝聚焦时每次丢失不足一格的偏移。
-            var camPos = SeamlessNativeRenderFrame.GetRootPosition(Find.CameraDriver);
+            var camPos = MapRuntime.Current.Rendering.CameraPosition;
             var camSize = Find.CameraDriver.RootSize;
 
             // 目标位置：同一世界位置在 arrivalMap 坐标系中的坐标 = camPos - offset。

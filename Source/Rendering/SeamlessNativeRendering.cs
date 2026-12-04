@@ -31,14 +31,11 @@ namespace RimExodus
 
         private void PrepareFrame()
         {
-            // 焦点跟随必须在本帧宿主冻结之前完成：帧内切图虽然被 SeamlessNativeRenderFrame
-            // 兜得住，但本帧仍会继续用旧宿主绘制（多花一帧）。放在帧起点，计划、宿主与相机
-            // 从第一帧起就一致。与 native 渲染开关无关（legacy 路径同样需要这一帧起点）。
+            // 焦点跟随必须在本帧宿主冻结之前完成：REF 在 Game.UpdatePlay 的 Priority.Last prefix
+            // 里冻结本帧宿主并抓相机，本类在 Priority.First 里先切图，计划、宿主与相机从第一帧
+            // 起就一致；帧内切图会多花一帧（本帧仍用旧宿主画完）。与 native 渲染开关无关
+            // （legacy 路径同样需要这一帧起点）。帧事务本身已上移到 REF，这里不再自己冻结。
             SeamlessCameraFocusFollow.Tick();
-            // Freeze the host/camera pair before REF collects plans. A CurrentMap change in the
-            // following game tick remains a logical change, while this physical render frame keeps
-            // the coordinate system in which its already-started submissions were prepared.
-            SeamlessNativeRenderFrame.BeginFrame();
 #if RIMWORLD_1_7
             separatedSkyMaps.Clear();
 #endif

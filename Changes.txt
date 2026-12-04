@@ -14,6 +14,8 @@ If what you’re really asking is whether I’ll make more RimWorld mods in the 
 well, I guess, maybe, probably... yes? Honestly, creating RimWorld mods is sometimes even more fun than playing the game itself, and I do have some ideas for further utilizing the cross-map mechanics I developed for RimExodus. But don't get your hopes up too high; after all, I need to refocus on my own game development first. Even if it does get finished, it'll likely flop hard, and I'll just go back to being a corporate drone. Everyone knows how that life goes.
 
 1.1.9
+- 原版邻图渲染的帧宿主与物理相机协调已迁入 RimExodus Framework；RimExodus 只提交可见地图计划，跨缝焦点切换的画面行为不变。
+  Native neighbor-render frame host and physical-camera coordination now lives in RimExodus Framework. RimExodus only supplies visible-map plans, preserving the existing seam-focus behavior without a consumer-owned camera patch.
 - 修复了地图边缘的接缝黑带：视野里"没有任何地图真正画到"的格子现在会补画一层地形背景，接缝两侧不再露出黑底。
   Fixed dark seam bands at map edges: cells that no loaded map actually draws are now filled with a terrain background, so seams no longer show black gaps.
 - 调整了镜头：镜头不再因为视野越过已画区域而自动挪动或拉近；原「屏幕边角不再露黑」设置项已移除，改由上面的背景补画保证不露黑。

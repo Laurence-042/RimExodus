@@ -17,7 +17,7 @@ namespace RimExodus
     /// 没有冷却会在重叠区里来回弹，每弹一次就是一次切图。
     ///
     /// 调用时点固定为 `Game.UpdatePlay` 前缀里的帧准备阶段（在 REF 冻结本帧宿主之前）：
-    /// 帧内切图虽然被 <see cref="SeamlessNativeRenderFrame"/> 兜得住，但会白白多花一帧；
+    /// 帧内切图由 REF 的帧事务兜住（`MapRenderFrameCoordinator`），但会白白多花一帧；
     /// 放在帧起点则本帧的计划、宿主与相机从第一帧起就一致。
     /// </summary>
     internal static class SeamlessCameraFocusFollow
