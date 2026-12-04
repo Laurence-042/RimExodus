@@ -189,6 +189,12 @@ namespace RimExodus
             if (Find.ScreenshotModeHandler.Active) return;
             if (!SeamlessEdgeCells.HasSeamEdge(map)) return;
             if (!SeamExitBandGating.Enabled) return; // 沉浸模式（2026-08）：隐藏接缝中心划线。
+            // 接缝中心线是**开发期对齐基准**，不是游戏内容：正式游玩里它显示为地块边界上的一条
+            // 亮线（用户 2026-12-04 报的「地图真边界白线」，实测颜色即上面的 SimpleColor.Green，
+            // 几何正好是地块多边形；与邻图视觉兼容包无关）。这里挂到 dev 侧几何开关
+            // `DebugViewSettings.drawSectionEdges`（默认 false）。
+            // 不能用 `Prefs.DevMode` 代替：玩家（含本机）的 devMode 经常是开着的，等于没关。
+            if (!DebugViewSettings.drawSectionEdges) return;
             var worldTile = SeamlessTileRegistry.GetMapWorldTile(map);
             if (!worldTile.Valid) return;
 

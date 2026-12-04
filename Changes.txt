@@ -22,6 +22,8 @@ well, I guess, maybe, probably... yes? Honestly, creating RimWorld mods is somet
   Fixed clicks being incorrectly sent to a surface neighbor when it visually overlapped a Vehicle Map Framework vehicle interior, which could make right-click interactions disappear from equipment inside the vehicle; overlapping areas now prioritize the vehicle interior. (The Map Vehicles – Ocean Expansion raft-oar case was reported by @Bolt ⚡.)
 - 修复了开启「高兼容性原版邻图渲染」时，角色过缝并在同一帧切换聚焦地图可能短暂出现黑屏或黑边的问题；已经开始绘制的一帧现在会使用一致的地图与相机坐标完成。此修复不适用于旧版邻图渲染；后者仍按既定计划在 RimWorld 1.7 正式发布时移除。
   Fixed a brief black frame or black edge that could appear with “High-compatibility vanilla neighbor rendering” when a pawn crossed a seam and switched the focused map during the same frame; a frame that has already started now finishes with one consistent map and camera coordinate system. This fix does not apply to the legacy neighbor renderer, which remains scheduled for removal when RimWorld 1.7 is officially released.
+- 修复了正式游玩中地图边界上会显示一条绿色接缝中心线的问题；该线原本是开发期的接缝对齐基准，现在只在开启对应开发者视图选项（`drawSectionEdges`）时绘制。
+  Fixed a green seam centre line being drawn along map borders in normal play; the line was a developer seam-alignment aid and is now only drawn when the corresponding developer view option (`drawSectionEdges`) is enabled.
 
 1.1.8
 - 修复了远行队进入地图时不看进图方式、一律被送到地图边缘传送点的问题。使用 Caravan Adventures 的「搭建营地」或原版的「定居」「设立营地」时，人员和动物现在会出现在图心的营地旁，不再被边缘的山体困住；整圈边界都无法站立时，也会落在六边形内的可站立格。（@Gargantua 报告的问题）
