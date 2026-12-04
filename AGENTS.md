@@ -15,6 +15,7 @@
 - `doc/地图生成步骤.md`：genStep 顺序、注入点与生成路径。
 - `doc/地图滚动休眠.md`：休眠、降频、删除、封存、天气域和手动管理。
 - `doc/边界行为表.md`：不同主体与移动来源的边缘行为。
+- `doc/邻图渲染排查.md`：接缝露黑底/黑带类**渲染**问题的复现、取证、修法与验收流程。
 - `doc/跨图命令适配审计.md`：跨图命令覆盖矩阵。
 - [rimexodus-compatibility skill](.agents/skills/rimexodus-compatibility/SKILL.md) 记录世界层接入、REF 渲染排查和兼容验收流程。对外接口直接写在 [README 的开发者接入](README.md#开发者接入)。
 - `doc/TODO.md`：未完成工作和待验证项；不得把其中的排期当成发版状态。
@@ -43,11 +44,21 @@
 
 ## 3. 外部源码与兼容性参考
 
-涉及 RimWorld 或外部 Mod 内部行为时，只能以统一参考目录 `C:\Users\Laure\Documents\workspace\rimworld\_references` 中已有源码/反编译内容为施工依据。若缺少目标版本/Mod 的可靠参考，先明确告知用户，不要自行扫描 SteamLibrary、下载或反编译其他内容；也不要用反射枚举程序集签名来替代反编译参考。
+涉及 RimWorld 或外部 Mod 内部行为时，**优先**使用统一参考目录 `C:\Users\Laure\Documents\workspace\rimworld\_references`
+里已有的源码/反编译内容（省时间、版本已验证）。参考目录里没有、或与本机实际运行版本不符时，**允许自行反编译**
+（本机 `ilspycmd` 在 `C:\Users\Lenovo\.dotnet\tools\ilspycmd.exe`，RimWorld 1.7 程序集在游戏根目录）：
 
-RimWorld 核心反编译位于 `C:\Users\Laure\Documents\workspace\rimworld\_references\RimWorldDecompiled\`；使用前核对其中的游戏版本，签名和行为直接查该目录。
+- 先核对版本：参考目录/反编译产物与 `About.xml` 支持版本、`Player.log` 头部 `Version:` 一致才可当行为依据。
+- 单类型优先：`ilspycmd -t Verse.SubcameraDefOf Assembly-CSharp.dll`，不要为了看一个类型整包反编译。
+- 反编译产物落在工作区（`_decomp/`、`_decomp_way/` 之类），**不要**写进游戏目录；只读分析，不改游戏程序集。
+- 不要用反射枚举程序集签名去替代反编译参考——签名漂移看不出来，行为也看不出。
 
-建议在进行底层机制调整时，确认统一参考目录 `C:\Users\Laure\Documents\workspace\rimworld\_references` 包含所需的 RimWorld、MapPreview、Geological Landforms、Vehicle Framework、Vehicle Map Framework、Perspective Shift、Giddy-Up、Vanilla Expanded 系列等调查材料；实际使用前先核对目录和版本。兼容性对外结论以 `README.md` 为准。
+RimWorld 核心反编译建议位置 `_references\RimWorldDecompiled\`（版本常与本机运行版本不同，**必须核对**）。
+本机 1.7 现成的部分反编译在 `rimworld-mod-lab/_decomp/`、`_decomp_way/`。
+
+执行底层机制调整时，参考目录应包含 RimWorld、MapPreview、Geological Landforms、Vehicle Framework、
+Vehicle Map Framework、Perspective Shift、Giddy-Up、Vanilla Expanded 系列等调查材料；缺哪份就自己反编译哪份。
+兼容性对外结论仍以 `README.md` 为准。
 
 ## 4. 总体架构：表面地图对等
 
@@ -171,6 +182,30 @@ RimWorld 核心反编译位于 `C:\Users\Laure\Documents\workspace\rimworld\_ref
 - 1.7 Waylith 的 `UnityStubs.CommandBuffer` 与 `Camera.AddCommandBuffer` 是只告警的桩；仅在该运行时用原版 `Graphics.DrawMesh` 分别向主图层和 WaterDepth 图层提交邻图网格。1.6 保持命令缓冲路径；不能把水深网格送到主图层。
 - 1.6 命令缓冲路径即使没有邻居也要清色并清 CommandBuffer，防止上一帧残影；地图删除和换图时 terrain 与 water 两组 CommandBuffer 同步 clear/release。1.7 即时路径不创建这两组缓冲。
 
+接缝渲染的硬事实（2026-12-03 反编译 + 2026-12-04 实机定案）：
+
+- **邻图是在当前图之后画的**：`Map.MapUpdate()` 只画当前图（`mapDrawer.DrawMapMesh()`），邻图由之后的
+  `UIRoot_Play → MapInterfaceUpdate → MapComponentUtility.MapComponentOnDraw` 提交。所以邻图内容能否出像素，
+  取决于当前图那一格有没有更近的不透明地形。
+- **露黑 = 覆盖缺口**：有些格既不在本图多边形内、也不在任何邻图**方框**内（六边形拼花的顶点缝），
+  任何地图的网格都画不到它们 → 露相机清色。判据：覆盖表里出现 `.` 且屏幕上对应位置是纯黑
+  （区域平均 RGB < 20，不是"深色地形"那种 50+ 的暗色）。
+- **主修法：视野背景补画**（`SeamlessTileRenderer.CollectViewBackdrop`）。对当前视区每格判断
+  "有没有哪张已画地图真的画了地形"（本图 + 直接邻图逐个投影读 `terrainGrid.TerrainAt(...).dontRender`；
+  **休眠图与正在生成的图不算已画**），没覆盖的格提交 `MeshPool.plane10`，
+  高度 `AltitudeLayer.Terrain.AltitudeFor() - 0.05f`，材质取当前图 terrain 层已有子网格的材质，
+  或向外 ≤6 格找最近已画地形的 `terrainGrid.GetMaterial(def,false,null)`（按 def 缓存）。
+- **补画的材质只能来自既有地形层**：`GraphicDatabase.Get` 现造材质、`new Mesh()` + `SetVertices`
+  自建网格在 1.7/Waylith 下都**不出像素**（自建网格 `vertexCount` 恒 0）。`plane10` 本身没问题。
+- **补画缓存键必须含地图身份**：切图时视区矩形可能完全不变，只按矩形缓存会复用上一张图的空洞格集合。
+- 辅助修法：`Patch_SectionLayerTerrain_BakeSeamGap` 在 `SectionLayer_Terrain.Regenerate` 前后做临时地形替换，
+  把本图方框内的 void 格写成邻图地形（Postfix 还原）——只补方框内的格，方框外靠上面的补画。
+  同款手法见 `RimWorldWaves/Source/SnowMirrorPatch.cs`。
+- **不得在镜头更新里强制挪镜头或改缩放**：`CameraDriver.Update` 的 Postfix 只做并集夹取（位置）与
+  休眠邻圈唤醒。2026-12-04 退役了原来的覆盖守卫（会在视野越出已画地形时先挪镜头、再二分拉近），
+  用户实机在【海边】地图上边界、`RootSize=60` 时被它连续强制放大（60→55→44）。
+  视野里的空洞格由 `CollectViewBackdrop` 补画，不要再靠"限制视野"避免露黑。
+
 ## 12. 兼容层通用纪律
 
 - 兼容层全部软检测：目标 Mod 缺失时零行为、零错误；类型或签名漂移时 Warning 并安全降级，不能让兼容诊断杀死 RimExodus 初始化。
@@ -190,6 +225,15 @@ RimWorld 核心反编译位于 `C:\Users\Laure\Documents\workspace\rimworld\_ref
 
 - 能用 Prefix/Postfix、ref 改参或收尾字段修正完成的功能，不写 transpiler。必须写 transpiler 时，先对真实游戏 DLL 解码确认 IL；原地 mutate `CodeInstruction`，不要替换对象导致 labels 丢失。CLR 验证器无法发现全部 Mono DMD 非法 IL，游戏启动日志才是最终依据。
 - Harmony 按参数名绑定；不确定时使用已核实的真实签名或位置参数。手动绑定的重载必须显式参数类型消歧。
+- **不要用 `harmony.PatchAll()`**（2026-12-04 实机定案）：某个类绑定失败会把后面的类整段跳过且不报错，
+  REF 后端实测只绑到 205 个方法（legacy 216/217）。`RimExodusMod` 已改为 `PatchAllResilient`
+  （逐类 `CreateClassProcessor(type).Patch()` + 每类 try/catch + 汇总日志）。**新增补丁必须走
+  `RegisterManualPatches` 的手动绑定**，成功会打 `[RimExodus] Manual patch bound: <目标>`。
+- **用户 profile 里 `Log.Message` 不写进 `Player.log`**（只有 `Warning`/`Error` 会写）。实机取证时
+  诊断输出用 `Log.Warning` 或直接写文件；"日志里没有这一行"不能当作"代码没跑"的证据
+  （2026-12-04 曾因此连续误判三轮，最后靠 `Log.Error` 探针才确认构造器一直在跑）。
+- 验收必须覆盖**用户的启动方式**：`steam_launch appId=294100` 不带任何参数、用默认 profile，
+  不能只在 `-savedatafolder` 的最小档里验。最远缩放是 `RootSize = 60`（不是原版 34）。
 - 分模块日志使用 `RimExodusLog` 与 `RimExodusLogModule`。新诊断消息走对应模块；Warn/Error 不受开关控制。低频生命周期与显式 Dev 动作可常开，热路径和周期细节必须门控。旧 `verboseLogging` 只保留存档兼容，不新增消费点。
 - 离线 PatchAll 验证器位于 `C:\Users\Laure\.zcode\tmp\rimptest\`。新增或修改 Harmony patch 后运行它；当前记录基线（2026-09-24，含第五轮探针）为 `BOUND OK 146 / FAILED 25`，25 项中 17 项是历史已确认的 CLR 伪迹（`DrawTargetHighlightWithLayer` 与既有 `GenDraw` 绘制 patch 同为 `SecurityException: ECall`；`Patch_JobGiver_Manhunter_CrossMapMelee` 与 `MapInterface_SeamOutline` 等虚方法 patch 同为 `TypeLoadException: 接口中的非抽象、非 .cctor 方法`——游戏内绑定以 `GetPatchedMethods` 报告为准），另 8 项为诊断探针期同类伪迹：`Patch_TickManager_TickManagerUpdate_PerfProbe`（ECall；游戏内已实证出数）、`Patch_OverlayDrawer_DrawAllOverlays_PerfProbe`（经 ShaderDatabase cctor 的 ECall）、`Patch_GlowGrid_GlowGridUpdate_PerfProbe`（attr 读取即抛接口 TypeLoad）、`Patch_SkyManager_PerfProbe`/`Patch_PlantFallColors_PerfProbe`/`Patch_WaterInfo_PerfProbe`/`Patch_DesignationManager_PerfProbe`/`Patch_FleckManager_Update_PerfProbe`（均 ECall）；窗口报告里缺席的探针 = 游戏内也没绑上，需复核。探针移除后数字回落。基线变化时只更新当前数字与伪迹清单所在注释，不保留数字演进流水账。
 - 最终确认必须包含游戏日志中的 Mod 实例化行与 `GetPatchedMethods` 报告。测试本地构建前先确认游戏实际加载的是刚编译 DLL，而不是 Workshop 旧版本。

@@ -14,6 +14,12 @@ If what you’re really asking is whether I’ll make more RimWorld mods in the 
 well, I guess, maybe, probably... yes? Honestly, creating RimWorld mods is sometimes even more fun than playing the game itself, and I do have some ideas for further utilizing the cross-map mechanics I developed for RimExodus. But don't get your hopes up too high; after all, I need to refocus on my own game development first. Even if it does get finished, it'll likely flop hard, and I'll just go back to being a corporate drone. Everyone knows how that life goes.
 
 1.1.9
+- 修复了地图边缘的接缝黑带：视野里"没有任何地图真正画到"的格子现在会补画一层地形背景，接缝两侧不再露出黑底。
+  Fixed dark seam bands at map edges: cells that no loaded map actually draws are now filled with a terrain background, so seams no longer show black gaps.
+- 调整了镜头：镜头不再因为视野越过已画区域而自动挪动或拉近；原「屏幕边角不再露黑」设置项已移除，改由上面的背景补画保证不露黑。
+  Changed the camera: it is no longer moved or zoomed on its own when the view runs past the drawn area, and the old “No black corners at the edge of the screen” option is gone since the background painting above now prevents black.
+- 调整了焦点跟随：镜头中心进入自己占住的地图时焦点会自动跟过去（包括从无人邻图推回自己的地图）；从世界地图或殖民者栏点进无人邻图后不会再被自动拽回，镜头范围仍只按自己占住的地图计算。
+  Changed focus following: focus now moves onto maps you occupy when the camera center enters them (including pushing back from an empty neighbor); a map you deliberately opened from the world map or colonist bar is no longer pulled away automatically, and the camera range still follows only maps you occupy.
 - 开发说明：本次帧级黑屏修复参考了 MIT 许可的 RimExodus.Borderless；来源、版权与许可全文已加入 `THIRD_PARTY_NOTICES.md`。
   Development note: this frame-level black-screen fix was developed with reference to the MIT-licensed RimExodus.Borderless; its source, copyright notice, and full license text are now included in `THIRD_PARTY_NOTICES.md`.
 - 修复了同时使用 Vehicle Map Framework 时，载具内部地图与表面邻图在画面上重叠可能导致点击被错误交给表面邻图、载具内设备的右键交互消失的问题；重叠区域现在优先响应载具内部地图。（Map Vehicles – Ocean Expansion 的木筏桨场景由 @Bolt ⚡ 报告）
