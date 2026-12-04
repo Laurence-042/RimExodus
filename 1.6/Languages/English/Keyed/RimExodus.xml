@@ -33,10 +33,6 @@
   <RimExodus_SettingsContinuousCameraTip>When on, you can keep pushing the camera past the edge of the current map: the view continues over the neighboring land instead of stopping at the border.
 
 When off, the camera stays inside the current map.</RimExodus_SettingsContinuousCameraTip>
-  <RimExodus_SettingsCameraCoverageLabel>No black corners at the edge of the screen</RimExodus_SettingsCameraCoverageLabel>
-  <RimExodus_SettingsCameraCoverageTip>When on, zooming all the way out or pushing the camera onto a map corner will not tear the picture open and show black: the camera steps aside or zooms in a little to keep the view on land that is actually there.
-
-Ordinary maps with no neighbors are not affected.</RimExodus_SettingsCameraCoverageTip>
   <RimExodus_SettingsVisibleRingLabel>The maps in front of you do not blink black</RimExodus_SettingsVisibleRingLabel>
   <RimExodus_SettingsVisibleRingTip>When on, the ring of maps you are looking at will not vanish for a moment just because a colonist walked across a border.
 

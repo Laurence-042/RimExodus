@@ -90,8 +90,12 @@ namespace RimExodus
                 SeamlessCameraControl.SetRootPosition(__instance, clamped);
                 SeamlessCameraControl.Apply(__instance);
             }
-            // 视野四角是否仍在已渲染地图里；露出去就先挪镜头、再收视野（只在这两者都失控时才动）。
-            SeamlessCameraCoverageGuard.Tick(__instance);
+            // 2026-12-04：这里原本还会调用 SeamlessCameraCoverageGuard（先挪镜头、挪不动再收视野）。
+            // 用户实机（海边、地图上边界、最远缩放 RootSize=60）触发连续强制放大：
+            // 守卫按"有没有地图真的画了地形"采样，接缝的顶点缝必然判成未覆盖，于是 60 → 55 → 44
+            // 一路把视距压下来（Player.log 2026-12-04 11:32–11:35 的 rootSize 60.0 -> 55.1 -> 44.5）。
+            // 视区里的空洞格现在由 SeamlessTileRenderer.CollectViewBackdrop 补画（近黑像素 0），
+            // 不再需要限制视野；镜头只由玩家输入 + 有效地图并集决定，任何情况下都不改缩放。
             // 镜头在动：补唤醒当前图的休眠邻圈（每秒一次），并给靠近接缝的方向提前解冻对端。
             SeamlessWorldCoverage.EnsureVisibleRingAwake();
             SeamlessWorldCoverage.PrewarmApproach();

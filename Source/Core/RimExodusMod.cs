@@ -449,10 +449,9 @@ namespace RimExodus
                     CheckRow(listing, "RimExodus_SettingsContinuousCameraLabel",
                         "RimExodus_SettingsContinuousCameraTip",
                         v => s.continuousCamera = v, s.continuousCamera);
-                    // 视野覆盖守卫：只在视野四角真的越出已画区域时动手。
-                    CheckRow(listing, "RimExodus_SettingsCameraCoverageLabel",
-                        "RimExodus_SettingsCameraCoverageTip",
-                        v => s.cameraCoverageGuard = v, s.cameraCoverageGuard);
+                    // 视野覆盖守卫已在 2026-12-04 退役：它会为"视野越出已画地形"而自动挪镜头/拉近，
+                    // 用户实机明确要求任何情况下都不强制缩放。视野里的空洞格由
+                    // SeamlessTileRenderer.CollectViewBackdrop 补画，不再需要限制视野。
                     // 可见邻图不休眠：把"这一帧正在画的邻图"从休眠档提到降频档。
                     CheckRow(listing, "RimExodus_SettingsVisibleRingLabel",
                         "RimExodus_SettingsVisibleRingTip",

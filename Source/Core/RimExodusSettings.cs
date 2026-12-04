@@ -324,13 +324,6 @@ namespace RimExodus
         public bool continuousCamera = true;
 
         /// <summary>
-        /// 视野覆盖守卫（2026-12，默认 true）：镜头视野的四角如果超出"当前图 + 已加载直接邻图"
-        /// 拼成的区域，就先把镜头往内挪（≤24 格），挪不动再把缩放收到刚好全覆盖（最多收 40%）。
-        /// 没有邻图参与绘制的普通地图整段早退——原版边界行为不在本守卫职责内。
-        /// </summary>
-        public bool cameraCoverageGuard = true;
-
-        /// <summary>
         /// 可见邻图不整图休眠（2026-12，默认 true）：正在被画的直接邻图改走降频档而不是休眠。
         /// 休眠按"玩家 pawn 的 BFS 距离"判定，与当前图无关：pawn 跨出当前图的那一 tick，
         /// 当前图另外几个邻图会一步跨到距离 2 被休眠，接缝两端当帧变黑（离开方向半闪）。
@@ -391,7 +384,6 @@ namespace RimExodus
             Scribe_Values.Look(ref regenerateMissingSnapshots, "regenerateMissingSnapshots", true);
             Scribe_Values.Look(ref endlessWorldEnabled, "endlessWorldEnabled", false);
             Scribe_Values.Look(ref continuousCamera, "continuousCamera", true);
-            Scribe_Values.Look(ref cameraCoverageGuard, "cameraCoverageGuard", true);
             Scribe_Values.Look(ref keepVisibleRingAwake, "keepVisibleRingAwake", true);
             Scribe_Values.Look(ref keepHomeRingAlive, "keepHomeRingAlive", true);
             Scribe_Values.Look(ref autoLoadRing, "autoLoadRing", 1);

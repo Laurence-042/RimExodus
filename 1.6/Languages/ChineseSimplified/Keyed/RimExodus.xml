@@ -33,10 +33,6 @@
   <RimExodus_SettingsContinuousCameraTip>打开后，镜头可以一直往邻图方向推过去，画面跟着连成一片，不会在边界处停住。
 
 关掉后，镜头只能在当前这张地图里移动。</RimExodus_SettingsContinuousCameraTip>
-  <RimExodus_SettingsCameraCoverageLabel>屏幕边角不再露黑</RimExodus_SettingsCameraCoverageLabel>
-  <RimExodus_SettingsCameraCoverageTip>打开后，镜头拉到最远、或推到地图边角时，画面不会被撕开露出黑底；它会自动稍微挪一下镜头或拉近一点，把视野留在有地图的地方。
-
-没有邻图的普通地图不受影响。</RimExodus_SettingsCameraCoverageTip>
   <RimExodus_SettingsVisibleRingLabel>眼前的地图不会突然变黑</RimExodus_SettingsVisibleRingLabel>
   <RimExodus_SettingsVisibleRingTip>打开后，你正看着的那一圈地图不会因为小人跨过边界而在一瞬间变黑或消失。
 

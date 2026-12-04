@@ -33,16 +33,50 @@ namespace RimExodus
         private static int noReturnUntilFrame;
         private static int lastLogTick = -1000;
 
+        /// <summary>上一帧看到的当前地图（识别"地图是被别人切走的" = 玩家点击切换）。</summary>
+        private static int lastSeenMapId = -1;
+
+        /// <summary>焦点是玩家点击切进无效图的：在镜头中心离开那张图的方框之前，规则 1 不生效。</summary>
+        private static bool manualFocus;
+
         internal static void Tick()
         {
             if (!SeamlessCameraRange.Enabled || Current.Game == null) return;
             if (Time.frameCount < suppressUntilFrame) return;
             var current = Find.CurrentMap;
             if (current == null || current.Disposed) return;
-            // 只在两张图**都**是有效地图（家园 / 有玩家 pawn）之间自动切：玩家点进一张没有人的
-            // 邻图看动物/物体时，镜头中心偶尔移出它的方框也不该被自动拽回殖民地——Borderless 的
-            // 原始口径就是"两边都有效"（2026-12-03 用户实测：只查目标侧会随机取消焦点）。
-            if (!SeamlessMapGovernance.IsEffectiveMap(current)) return;
+
+            // 焦点来源（2026-12-04 用户定稿的三条规则）：
+            //  · 2.1 镜头移动、中心进入有效地图 ⇒ 强制切到有效地图（有效→有效、无效→有效都一样）；
+            //  · 2.2 玩家**点击**无效地图里的 tile/实体切过去的焦点，此时 2.1 不生效；
+            //  · 2.3 在无效地图内移动、没进入有效地图 ⇒ 不切。
+            // 判定 2.2 的边界：地图不是被我们自己切走的、且落在无效图上 ⇒ 玩家点入。
+            // 之后只要镜头中心**还在这张无效图的方框里**就压住规则 1（玩家正在观察它）；
+            // 一旦中心离开方框（往有效图方向推出去），规则 1 立刻接管——这正是 2.1 要的行为。
+            var effectiveNow = SeamlessMapGovernance.IsEffectiveMap(current);
+            if (lastSeenMapId != current.uniqueID)
+            {
+                var switchedByUs = Time.frameCount < suppressUntilFrame;
+                lastSeenMapId = current.uniqueID;
+                manualFocus = !switchedByUs && !effectiveNow;
+            }
+            else if (effectiveNow)
+            {
+                manualFocus = false;
+            }
+
+            if (manualFocus)
+            {
+                var driverForBox = Find.CameraDriver;
+                if (driverForBox == null) return;
+                var p = SeamlessCameraControl.RootPosition(driverForBox);
+                const float keep = 4f;
+                if (p.x >= -keep && p.x <= current.Size.x + keep && p.z >= -keep && p.z <= current.Size.z + keep)
+                    return; // 2.2/2.3：还在这张无效图里
+                manualFocus = false; // 离开方框 ⇒ 放行规则 1
+            }
+
+            // 目标侧仍只认有效地图（TryFindValidMapAt 内部过滤），无效图永远不会被自动切进去。
             var driver = Find.CameraDriver;
             if (driver == null) return;
 
