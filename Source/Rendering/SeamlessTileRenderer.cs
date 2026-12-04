@@ -195,6 +195,8 @@ namespace RimExodus
                 }
             }
 
+            CollectViewBackdrop(hostViewRect);
+
             CollectSkyTintRects();
 
             if (SeamlessFramework.Enabled)
@@ -585,6 +587,187 @@ namespace RimExodus
 
                 return skyTintQuadMesh;
             }
+        }
+
+        /// <summary>
+        /// 视野背景补画：视区里凡是「没有任何已画地图真正画了地形」的格，铺一块不透明 quad 垫底。
+        ///
+        /// 为什么需要：六边形拼花在顶点处有 1–2 格既不在本图多边形内、也不在任何邻图多边形内，
+        /// 那些格子谁都不画，露的就是相机清色（接缝黑缝）。用户定案（2026-12-04）：
+        /// 在有效地图的原版视野范围内不允许出现任何黑底，属于漏洞，必须补画。
+        ///
+        /// 材质取**当前图地形层里已有的材质**（不用 GraphicDatabase 现造）：1.7/Waylith 下
+        /// 自造材质 + 自建网格实测不出像素，而地形层自带的材质/子网格是确定能出的。
+        /// 高度取地形层之下一点点，只在"本来什么都没有"的地方可见。
+        /// </summary>
+        private void CollectViewBackdrop(CellRect view)
+        {
+            var material = ViewBackdropMaterial;
+            if (material == null) return;
+            if (view.Width <= 0 || view.Height <= 0) return;
+            // 只在视区/邻图集合变化时重算「哪些格没有覆盖」：逐格判 7 张图的地形很贵，不能每帧做。
+            // 缓存键必须含**当前地图与邻图集合**：切图时视区矩形可能完全不变，只用矩形会复用上一张图的空洞格。
+            var key = (long)map.uniqueID * 1000003
+                      ^ (long)view.minX * 73856093
+                      ^ (long)view.minZ * 19349663
+                      ^ (long)view.maxX * 83492791
+                      ^ (long)view.maxZ * 2654435761
+                      ^ (long)cachedNeighbors.Count * 40503;
+            if (backdropKey != key || backdropCells.Count == 0)
+            {
+                backdropKey = key;
+                backdropCells.Clear();
+                for (var z = view.minZ; z <= view.maxZ; z++)
+                for (var x = view.minX; x <= view.maxX; x++)
+                {
+                    if (!DrawnAtAnyMap(x, z)) backdropCells.Add(new IntVec3(x, 0, z));
+                }
+            }
+
+            if (backdropCells.Count == 0) return;
+            var y = AltitudeLayer.Terrain.AltitudeFor() - 0.05f;
+            for (var i = 0; i < backdropCells.Count; i++)
+            {
+                var cell = backdropCells[i];
+                // 取最近已画地形的材质，让补画和周围融合（单一材质会铺出整块矩形贴图）
+                var cellMaterial = NearestDrawnMaterial(cell) ?? material;
+                drawCommands.Add(new TerrainDrawCommand
+                {
+                    mesh = MeshPool.plane10,
+                    material = cellMaterial,
+                    matrix = Matrix4x4.TRS(new Vector3(cell.x + 0.5f, y, cell.z + 0.5f), Quaternion.identity, Vector3.one),
+                    renderQueue = cellMaterial.renderQueue,
+                    renderLayer = 0,
+                    sequence = nextSequence++
+                });
+            }
+
+            if (Time.realtimeSinceStartup - viewBackdropLogTime > 20f)
+            {
+                viewBackdropLogTime = Time.realtimeSinceStartup;
+                Log.Warning("[RimExodus] view backdrop: painted " + backdropCells.Count + " uncovered cell(s) in view " + view);
+            }
+        }
+
+        private static Material viewBackdropMaterial;
+        private static float viewBackdropLogTime;
+        private static readonly List<IntVec3> backdropCells = new List<IntVec3>();
+        private static long backdropKey = long.MinValue;
+
+        /// <summary>取当前图 terrain 层第一个子网格的材质当背景（确定能画出来的那种）。</summary>
+        private Material ViewBackdropMaterial
+        {
+            get
+            {
+                if (viewBackdropMaterial != null) return viewBackdropMaterial;
+                var sections = sectionsRef(map.mapDrawer);
+                if (sections == null) return null;
+                foreach (var section in sections)
+                {
+                    if (section == null) continue;
+                    var layers = layersRef(section);
+                    if (layers == null) continue;
+                    foreach (var layer in layers)
+                    {
+                        if (layer == null || layer.GetType() != typeof(SectionLayer_Terrain)) continue;
+                        foreach (var sub in layer.subMeshes)
+                        {
+                            if (sub?.material != null && sub.material.shader != null
+                                && sub.material.shader.name.IndexOf("ShadowMask", System.StringComparison.OrdinalIgnoreCase) < 0)
+                            {
+                                viewBackdropMaterial = sub.material;
+                                return viewBackdropMaterial;
+                            }
+                        }
+                    }
+                }
+
+                return null;
+            }
+        }
+
+        private static readonly Dictionary<TerrainDef, Material> backdropMaterialCache = new Dictionary<TerrainDef, Material>();
+
+        /// <summary>从目标格向外找最近的「已画地形」格，返回它的材质；找不到返回 null。</summary>
+        private Material NearestDrawnMaterial(IntVec3 cell)
+        {
+            for (var radius = 1; radius <= 6; radius++)
+            {
+                for (var dx = -radius; dx <= radius; dx++)
+                for (var dz = -radius; dz <= radius; dz++)
+                {
+                    if (Mathf.Abs(dx) != radius && Mathf.Abs(dz) != radius) continue;
+                    var def = DrawnDefAt(cell.x + dx, cell.z + dz);
+                    if (def == null) continue;
+                    if (backdropMaterialCache.TryGetValue(def, out var cached)) return cached;
+                    Material material = null;
+                    try
+                    {
+                        material = map.terrainGrid.GetMaterial(def, false, null);
+                    }
+                    catch
+                    {
+                        material = null;
+                    }
+
+                    backdropMaterialCache[def] = material;
+                    return material;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>host 坐标系下 (x,z) 命中的第一个已画地形 def。</summary>
+        private TerrainDef DrawnDefAt(int x, int z)
+        {
+            for (var i = -1; i < cachedNeighbors.Count; i++)
+            {
+                var m = i < 0 ? map : cachedNeighbors[i].map;
+                if (m == null || m.Disposed) continue;
+                if (i >= 0 && (SeamlessDormancyManager.IsDormant(m) || IncrementalMapGenerator.IsGenerating(m))) continue;
+                var lx = x;
+                var lz = z;
+                if (i >= 0)
+                {
+                    if (!SeamlessViewProjection.TryProject(m, Vector3.zero, map, out var off)) continue;
+                    lx -= Mathf.RoundToInt(off.x);
+                    lz -= Mathf.RoundToInt(off.z);
+                }
+
+                if (lx < 0 || lz < 0 || lx >= m.Size.x || lz >= m.Size.z) continue;
+                var def = m.terrainGrid.TerrainAt(new IntVec3(lx, 0, lz));
+                if (def != null && !def.dontRender) return def;
+            }
+
+            return null;
+        }
+
+        /// <summary>host 坐标系下 (x,z) 是否有某张已画地图真的画了地形（背景补画与"是否露黑"的唯一口径）。</summary>
+        private bool DrawnAtAnyMap(float xf, float zf)
+        {
+            for (var i = -1; i < cachedNeighbors.Count; i++)
+            {
+                var m = i < 0 ? map : cachedNeighbors[i].map;
+                if (m == null || m.Disposed) continue;
+                // 休眠/生成中的邻图**不参与绘制**，即使它的地形网格里有地形也不能算"已覆盖"，
+                // 否则补画会漏掉那一整片，屏幕上就是黑底（用户要求：视野内不允许任何黑底）。
+                if (i >= 0 && (SeamlessDormancyManager.IsDormant(m) || IncrementalMapGenerator.IsGenerating(m))) continue;
+                var lx = xf;
+                var lz = zf;
+                if (i >= 0)
+                {
+                    if (!SeamlessViewProjection.TryProject(m, Vector3.zero, map, out var off)) continue;
+                    lx -= off.x;
+                    lz -= off.z;
+                }
+
+                if (lx < 0 || lz < 0 || lx >= m.Size.x || lz >= m.Size.z) continue;
+                var def = m.terrainGrid.TerrainAt(new IntVec3(Mathf.FloorToInt(lx), 0, Mathf.FloorToInt(lz)));
+                if (def != null && !def.dontRender) return true;
+            }
+
+            return false;
         }
 
         /// <summary>

@@ -31,12 +31,27 @@ namespace RimExodus
 
         public RimExodusMod(ModContentPack content) : base(content)
         {
+            Log.Message("[RimExodus] ctor begin.");
             Settings = GetSettings<RimExodusSettings>();
-            SeamlessFramework.Initialize(Settings.frameworkBackendEnabled);
+            try
+            {
+                SeamlessFramework.Initialize(Settings.frameworkBackendEnabled);
+            }
+            catch (Exception error)
+            {
+                Log.Error("[RimExodus] SeamlessFramework.Initialize failed (continuing): " + error);
+            }
 
             // 原版 Ocean 是不可进入的背景 biome，缺少地图地形/天气与陆地生成语义。按启动时设置
             // 锁存内置补全；设置中途切换只写下次启动值，避免同一会话半生效。
-            SeamlessOceanMapSupport.Initialize(Settings.oceanMapSupportEnabled);
+            try
+            {
+                SeamlessOceanMapSupport.Initialize(Settings.oceanMapSupportEnabled);
+            }
+            catch (Exception error)
+            {
+                Log.Error("[RimExodus] SeamlessOceanMapSupport.Initialize failed (continuing): " + error);
+            }
 
             // 武器射程映射曲线（2026-09，默认关）：延迟到长事件收尾快照全部远程 verb 的原始射程
             // 并按设置应用——此时全部 mod Def（含 CE 经 XML PatchOperation 换装的 VerbPropertiesCE，
@@ -47,7 +62,19 @@ namespace RimExodus
 
             var harmony = new Harmony("RimExodus.SeamlessWorld");
             HarmonyInstance = harmony;
-            harmony.PatchAll();
+            // 不要用 `harmony.PatchAll()`：它在某个类绑定失败（歧义重载/目标缺失）时会抛异常或把
+            // 后面的类整段跳过，而且构造器就此中断——后面所有兼容补丁、手动绑定、
+            // `RimExodusMod instantiated.` 全部不会执行。日志表现是"模组明明在跑（MapComponent 是
+            // 反射自动注册的），却一条 [RimExodus] 日志都没有"。
+            // 2026-12-04 用户完整 132-mod 配置实测就是这样：接缝补丁从未绑定。
+            try
+            {
+                PatchAllResilient(harmony);
+            }
+            catch (Exception error)
+            {
+                Log.Error("[RimExodus] patch registration failed (continuing): " + error);
+            }
             LongEventHandler.ExecuteWhenFinished(SeamlessGravTideCompat.Register);
 #if RIMWORLD_1_7
             LongEventHandler.ExecuteWhenFinished(SeamlessEndlessHorizonCompat.Register);
@@ -128,6 +155,43 @@ namespace RimExodus
             Log.Message("[RimExodus] RimExodusMod instantiated.");
         }
 
+        /// <summary>
+        /// 逐类绑定 <c>[HarmonyPatch]</c> 类，单个类失败只记 Warning，不影响其余类与构造器后续步骤。
+        /// 成功/失败的数量与失败类名会打一行日志，便于实机核对"补丁到底有没有挂上"。
+        /// </summary>
+        private static void PatchAllResilient(Harmony harmony)
+        {
+            var bound = 0;
+            var failed = new List<string>();
+            Type[] types;
+            try
+            {
+                types = typeof(RimExodusMod).Assembly.GetTypes();
+            }
+            catch (Exception error)
+            {
+                Log.Error("[RimExodus] could not enumerate patch classes: " + error);
+                return;
+            }
+
+            foreach (var type in types)
+            {
+                try
+                {
+                    if (type.GetCustomAttributes(typeof(HarmonyPatch), true).Length == 0) continue;
+                    harmony.CreateClassProcessor(type).Patch();
+                    bound++;
+                }
+                catch (Exception error)
+                {
+                    failed.Add(type.Name + " (" + error.GetType().Name + ": " + error.Message + ")");
+                }
+            }
+
+            Log.Warning("[RimExodus] harmony patches: " + bound + " classes bound, " + failed.Count + " failed"
+                        + (failed.Count > 0 ? "; first failures: " + string.Join(" | ", failed.GetRange(0, Math.Min(5, failed.Count))) : string.Empty));
+        }
+
         internal static void RegisterManualPatches(Harmony harmony)
         {
             SeamlessPatchBinding.TryBind(harmony, "CellFinder.TryFindRandomEdgeCellWith/4",
@@ -150,6 +214,17 @@ namespace RimExodus
             SeamlessPatchBinding.TryBind(harmony, "GenStep_Roads.RefinePath",
                 () => AccessTools.Method(typeof(GenStep_Roads), "RefinePath", new[] { typeof(List<IntVec3>), typeof(Map) }),
                 typeof(Patch_GenStep_Roads_RefinePath), "Postfix", postfix: true);
+            // void 暗影 quad 熄灭：dontRender 地形原版会提交 MatBases.ShadowMask 暗影，压在接缝空洞上就是黑带。
+            SeamlessPatchBinding.TryBind(harmony, "SectionLayer_Terrain.Regenerate (hide void shadow)",
+                () => AccessTools.Method(typeof(SectionLayer_Terrain), nameof(SectionLayer_Terrain.Regenerate)),
+                typeof(Patch_SectionLayerTerrain_HideHoleShadow), "Postfix", postfix: true);
+            // 接缝 void 垫底（2026-12-03 修复接缝黑带）。必须手动绑定：见该类的注释。
+            SeamlessPatchBinding.TryBind(harmony, "SectionLayer_Terrain.Regenerate",
+                () => AccessTools.Method(typeof(SectionLayer_Terrain), nameof(SectionLayer_Terrain.Regenerate)),
+                typeof(Patch_SectionLayerTerrain_BakeSeamGap), "Prefix");
+            SeamlessPatchBinding.TryBind(harmony, "SectionLayer_Terrain.Regenerate",
+                () => AccessTools.Method(typeof(SectionLayer_Terrain), nameof(SectionLayer_Terrain.Regenerate)),
+                typeof(Patch_SectionLayerTerrain_BakeSeamGap), "Postfix", postfix: true);
             SeamlessPatchBinding.TryBind(harmony, "TileMutatorWorker_River.GetMapEdgeNodes",
                 () => AccessTools.Method(typeof(TileMutatorWorker_River), "GetMapEdgeNodes", new[] { typeof(Map), typeof(float) }),
                 typeof(Patch_TileMutatorWorker_River_GetMapEdgeNodes), "Prefix");
