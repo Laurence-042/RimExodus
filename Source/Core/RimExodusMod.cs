@@ -46,7 +46,12 @@ namespace RimExodus
 
             var harmony = new Harmony("RimExodus.SeamlessWorld");
             HarmonyInstance = harmony;
-            harmony.PatchAll();
+            // 不要用 `harmony.PatchAll()`：它在某个类绑定失败（歧义重载、目标缺失、被其它 transpiler
+            // 改过形状）时会抛异常并把后面的类整段跳过——本构造函数也就此中断，后续兼容层注册、
+            // 手动绑定与 `RimExodusMod instantiated.` 日志全部不会执行。
+            // 2026-12-04 在一个 132-mod 的完整配置实测到该失败模式：模组"看起来在跑"（MapComponent 由
+            // 反射自动注册），但接缝补丁从未绑定，日志里也没有能定位的那一行。改为逐类绑定并汇总。
+            PatchAllResilient(harmony);
             LongEventHandler.ExecuteWhenFinished(SeamlessGravTideCompat.Register);
 #if RIMWORLD_1_7
             LongEventHandler.ExecuteWhenFinished(SeamlessEndlessHorizonCompat.Register);
@@ -125,6 +130,50 @@ namespace RimExodus
             // Run after all immediate and queued CE bindings; GL's later generation retry logs itself.
             LongEventHandler.ExecuteWhenFinished(() => ReportBindings(harmony));
             Log.Message("[RimExodus] RimExodusMod instantiated.");
+        }
+
+        /// <summary>
+        /// 逐类绑定 <c>[HarmonyPatch]</c> 类：单个类失败只记 Warning，不跳过其余类，也不中断构造函数。
+        /// 成功/失败数量汇总成一行，便于实机核对"补丁到底有没有挂上"。
+        /// </summary>
+        private static void PatchAllResilient(Harmony harmony)
+        {
+            var bound = 0;
+            var failed = new List<string>();
+            Type[] types;
+            try
+            {
+                types = typeof(RimExodusMod).Assembly.GetTypes();
+            }
+            catch (Exception error)
+            {
+                Log.Error("[RimExodus] could not enumerate patch classes: " + error);
+                return;
+            }
+
+            foreach (var type in types)
+            {
+                try
+                {
+                    if (type.GetCustomAttributes(typeof(HarmonyPatch), true).Length == 0) continue;
+                    harmony.CreateClassProcessor(type).Patch();
+                    bound++;
+                }
+                catch (Exception error)
+                {
+                    failed.Add(type.Name + " (" + error.GetType().Name + ": " + error.Message + ")");
+                }
+            }
+
+            if (failed.Count == 0)
+            {
+                Log.Message("[RimExodus] harmony patches: " + bound + " classes bound (resilient registration).");
+                return;
+            }
+
+            Log.Warning("[RimExodus] harmony patches: " + bound + " classes bound, " + failed.Count + " failed"
+                + "; first failures: "
+                + string.Join(" | ", failed.GetRange(0, Math.Min(5, failed.Count))));
         }
 
         internal static void RegisterManualPatches(Harmony harmony)
