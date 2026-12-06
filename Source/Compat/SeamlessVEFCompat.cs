@@ -1,7 +1,4 @@
 using System;
-using RimWorld.Planet;
-using System.Reflection;
-using System.Runtime.CompilerServices;
 using HarmonyLib;
 using Verse;
 
@@ -35,9 +32,6 @@ namespace RimExodus
     {
         /// <summary>VEF 实际 packageId（历史名 VanillaFactionsExpanded.Core）。</summary>
         private const string VefPackageId = "oskarpotocki.vanillafactionsexpanded.core";
-
-        /// <summary>per-map 屏蔽表缓存（void ∪ 接缝带 B 的格索引布尔表）。图生命周期内几何恒定。</summary>
-        private static readonly ConditionalWeakTable<Map, bool[]> BlockedCells = new();
 
         /// <summary>几何故障一次性告警旗标（fail-open 后不再刷屏）。</summary>
         private static bool warnedFilterFailure;
@@ -93,12 +87,7 @@ namespace RimExodus
             if (!__result || __1 == null) return;
             try
             {
-                var worldTile = SeamlessTileRegistry.GetMapWorldTile(__1);
-                if (!worldTile.Valid) return;
-
-                var blocked = GetOrBuildBlockedCells(__1, worldTile);
-                if (blocked != null && blocked[__1.cellIndices.CellToIndex(__0)])
-                    __result = false;
+                if (SeamlessSpawnCore.For(__1)?.Contains(__0) == false) __result = false;
             }
             catch (Exception ex)
             {
@@ -107,27 +96,6 @@ namespace RimExodus
                 warnedFilterFailure = true;
                 Log.Warning($"[RimExodus] VEF compat: cell filter geometry failed (fail-open from now on): {ex}");
             }
-        }
-
-        /// <summary>
-        /// 惰性构建 per-map 屏蔽布尔表：接缝带 B 三圈 ∪ 全部 void 格（IsVoidCell 与 389 铺 void 同
-        /// 口径的纯几何）。DoMapSpawns 逐格逐 def 高频调用，表建一次后每次查询 = 一次数组读。
-        /// </summary>
-        private static bool[] GetOrBuildBlockedCells(Map map, PlanetTile worldTile)
-        {
-            if (BlockedCells.TryGetValue(map, out var cached)) return cached;
-
-            var mapSize = map.Size.x;
-            var band = SeamlessPolygonGeometry.BuildSeamBand(worldTile, mapSize);
-            var blocked = new bool[mapSize * mapSize];
-            var indices = map.cellIndices;
-            foreach (var cell in map.AllCells)
-            {
-                if (band.Band.Contains(cell) || SeamlessPolygonGeometry.IsVoidCell(band, worldTile, mapSize, cell))
-                    blocked[indices.CellToIndex(cell)] = true;
-            }
-            BlockedCells.Add(map, blocked);
-            return blocked;
         }
     }
 }

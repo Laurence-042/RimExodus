@@ -10,4 +10,9 @@ try {
         & $sdk run --no-build --project scripts/CompatRegression -c Release -p:RimWorldVersion=1.7 -- $mode
         if ($LASTEXITCODE -ne 0) { throw "Compatibility regression failed: $mode" }
     }
+    $insectoids = Join-Path $root '../_references/VanillaFactionsExpanded-Insectoids2/1.7/Assemblies/VFEInsectoids.dll'
+    if (Test-Path -LiteralPath $insectoids) {
+        & $sdk run --no-build --project scripts/CompatRegression -c Release -p:RimWorldVersion=1.7 -- insectoids $insectoids
+        if ($LASTEXITCODE -ne 0) { throw 'Insectoids 2 placement regression failed.' }
+    }
 } finally { Pop-Location }

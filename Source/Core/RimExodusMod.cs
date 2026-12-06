@@ -102,6 +102,7 @@ namespace RimExodus
             // 成功标志 = "VEF compat: bound ObjectSpawns cell filter"（增量分帧路径的覆盖由
             // GenerateMapPostfixReplay 复放机制提供，见 IncrementalMapGenerator.FinishGeneration）。
             SeamlessVEFCompat.Register(harmony);
+            SeamlessInsectoidsCompat.Register(harmony);
 
             // DMS / FFF 站点结构选点：散布建筑、卫星与主建筑完整足迹均须
             // 避开 void 和接缝带。两者未装时零行为；绑定失败只降级并告警。

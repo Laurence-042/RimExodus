@@ -22,6 +22,7 @@ AssemblyLoadContext.Default.Resolving += (_, name) => name.Name == "0Harmony"
 AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.Combine(game, "RimWorld.dll"));
 if (args.Contains("dormant-raids")) DormantRaidChecks.Run();
 else if (args.Length == 2 && args[0] == "endless-horizon") EndlessHorizonChecks.Run(args[1]);
+else if (args.Length == 2 && args[0] == "insectoids") InsectoidsChecks.Run(args[1]);
 else Audit.Run(args.Contains("preview-drift"), args.Contains("ref-backend"));
 
 public static class Audit
@@ -49,7 +50,7 @@ public static class Audit
         var harmony = new Harmony("RE.Regression.Compat");
         try
         {
-            foreach (string name in new[] { "SeamlessAchtungCompat", "SeamlessPerspectiveShiftCompat", "SeamlessVehiclesCompat", "SeamlessVMFTargetingCompat", "SeamlessVMFDisembarkDiagnostics", "SeamlessVEFCompat", "SeamlessDMSCompat", "SeamlessGLRiverCompat", "SeamlessSurveillanceCompat" })
+            foreach (string name in new[] { "SeamlessAchtungCompat", "SeamlessPerspectiveShiftCompat", "SeamlessVehiclesCompat", "SeamlessVMFTargetingCompat", "SeamlessVMFDisembarkDiagnostics", "SeamlessVEFCompat", "SeamlessInsectoidsCompat", "SeamlessDMSCompat", "SeamlessGLRiverCompat", "SeamlessSurveillanceCompat" })
             {
                 assembly.GetType("RimExodus." + name, true)!.GetMethod("Register", statics)!.Invoke(null, new object[] { harmony });
                 Check(!harmony.GetPatchedMethods().Any(), "absent adapter is inert: " + name);
@@ -552,7 +553,7 @@ public static class Audit
     }
 
     internal static void CheckSeamlessLayerTopology(Assembly assembly, BindingFlags statics, Action<bool, string> check,
-        bool checkHorizon = false)
+        bool checkHorizon = false, Action<Map> checkHexMap = null)
     {
         var previous = Current.Game;
         T Allocate<T>() where T : class => (T)RuntimeHelpers.GetUninitializedObject(typeof(T));
@@ -634,12 +635,13 @@ public static class Audit
             provider.Offset = new IntVec3(100, 0, 0);
             check(!edges(source.Tile, 32)[1].Destination.Valid && !edges(target.Tile, 32)[3].Destination.Valid
                 && !(bool)tryOffset.Invoke(null, connection)!, "a misaligned reciprocal edge is closed at both ends and cannot link");
-            if (checkHorizon)
+            if (checkHorizon || checkHexMap != null)
             {
                 provider.Offset = new IntVec3(24, 0, 0);
                 provider.Hexagonal = true;
                 RimExodus.SeamlessPolygonGeometry.ClearAllCaches();
-                EndlessHorizonChecks.CheckGeometry(source, check);
+                if (checkHorizon) EndlessHorizonChecks.CheckGeometry(source, check);
+                checkHexMap?.Invoke(source);
             }
         }
         finally

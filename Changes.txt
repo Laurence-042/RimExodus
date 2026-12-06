@@ -13,6 +13,15 @@ If what you’re really asking is whether I’ll make more RimWorld mods in the 
 我猜，也许，大概……会？说实话，制作 RimWorld mod 有时甚至比玩游戏本身更有意思，我也确实还有一些进一步利用RimExodus中催熟的跨地图机制的想法。不过别抱太大期望，毕竟我得先把重点放回我的游戏开发；就算开发完成了，也大概率会暴死，然后我继续回去当社畜。社畜的生活大家都懂
 well, I guess, maybe, probably... yes? Honestly, creating RimWorld mods is sometimes even more fun than playing the game itself, and I do have some ideas for further utilizing the cross-map mechanics I developed for RimExodus. But don't get your hopes up too high; after all, I need to refocus on my own game development first. Even if it does get finished, it'll likely flop hard, and I'll just go back to being a corporate drone. Everyone knows how that life goes.
 
+1.1.10
+- 【已解决，未发布】修复了 Vanilla Factions Expanded - Insectoids 2 的感染地块可能生成失败的问题。虫巢、菌毯和周边物件现在只出现在接缝带内侧的核心区。放不下的物件会跳过，地图继续生成，日志会列出失败示例和报告方法。（@Gargantua 报告）
+  [Resolved, unreleased] Fixed map generation failures on infected tiles in Vanilla Factions Expanded - Insectoids 2. Hives, creep and surrounding objects now stay entirely inside the seam band’s inner boundary. Objects that cannot be placed are skipped so map generation can continue. The log includes a failed placement and instructions for reporting it. (Reported by @Gargantua.)
+
+待解决：
+@Gargantua 同帖报告的穿梭机进攻派系基地时消失、远行队进图后穿梭机放置失败仍待单独验证：https://steamcommunity.com/workshop/filedetails/discussion/3790423611/567052848806926003/
+  Still under investigation: @Gargantua also reported a shuttle disappearing during an attack on a faction base and a shuttle failing to appear after its caravan entered a map.
+
+
 1.1.9
 - 原版邻图渲染的帧宿主与物理相机协调已迁入 RimExodus Framework；RimExodus 只提交可见地图计划，跨缝焦点切换的画面行为不变。
   Native neighbor-render frame host and physical-camera coordination now lives in RimExodus Framework. RimExodus only supplies visible-map plans, preserving the existing seam-focus behavior without a consumer-owned camera patch.
