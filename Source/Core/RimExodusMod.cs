@@ -139,8 +139,8 @@ namespace RimExodus
         /// </summary>
         private static void PatchAllResilient(Harmony harmony)
         {
-            var bound = 0;
-            var failed = new List<string>();
+            var processed = 0;
+            var failed = 0;
             Type[] types;
             try
             {
@@ -158,23 +158,25 @@ namespace RimExodus
                 {
                     if (type.GetCustomAttributes(typeof(HarmonyPatch), true).Length == 0) continue;
                     harmony.CreateClassProcessor(type).Patch();
-                    bound++;
+                    processed++;
                 }
                 catch (Exception error)
                 {
-                    failed.Add(type.Name + " (" + error.GetType().Name + ": " + error.Message + ")");
+                    failed++;
+                    Log.Warning("[RimExodus] Harmony patch class failed: " + type.FullName + "\n" + error);
                 }
             }
 
-            if (failed.Count == 0)
+            var summary = "[RimExodus] Harmony patch classes processed successfully: " + processed
+                + ", failed: " + failed + ".";
+            if (failed == 0)
             {
-                Log.Message("[RimExodus] harmony patches: " + bound + " classes bound (resilient registration).");
-                return;
+                Log.Message(summary);
             }
-
-            Log.Warning("[RimExodus] harmony patches: " + bound + " classes bound, " + failed.Count + " failed"
-                + "; first failures: "
-                + string.Join(" | ", failed.GetRange(0, Math.Min(5, failed.Count))));
+            else
+            {
+                Log.Warning(summary);
+            }
         }
 
         internal static void RegisterManualPatches(Harmony harmony)
