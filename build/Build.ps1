@@ -1,5 +1,14 @@
 param([ValidateSet('1.6','1.7')][string]$Version='1.7', [ValidateSet('Debug','Release')][string]$Configuration='Release')
 $ErrorActionPreference = 'Stop'
+# VS Code C# Dev Kit injects its design-time ProjectData targets into the integrated
+# terminal (CustomAfterMicrosoftCommonTargets + EnableProjectDataOnBuild). Those tasks
+# target .NET 10, so the 1.6 build (PATH SDK 8, net48) fails with MSB4062 before compiling.
+# CLI builds must not inherit editor instrumentation.
+foreach ($envName in @('CustomAfterMicrosoftCommonTargets', 'CustomAfterMicrosoftCommonCrossTargetingTargets',
+                       'EnableProjectDataOnBuild', 'EnableProjectDataInProjectFolder',
+                       'CSDEVKIT_PROJECTDATA_TASKS_ASSEMBLY')) {
+    Remove-Item -LiteralPath "Env:$envName" -ErrorAction SilentlyContinue
+}
 $root = Split-Path $PSScriptRoot -Parent
 $framework = [IO.Path]::GetFullPath((Join-Path $root '../RimExodusFramework'))
 if (!(Test-Path -LiteralPath "$framework/justfile")) { throw "Sibling REF project missing: $framework" }
