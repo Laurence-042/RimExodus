@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
+using RimExodus.Maps;
 using RimWorld;
 using UnityEngine;
 using Verse;
@@ -100,7 +101,9 @@ namespace RimExodus
 
             // 在原方法切图之前记录当前相机位置和缩放（currentMap 坐标系）。
             // 缩放必须记：SelectInternal 切图会触发 Notify_SwitchedMap 从新地图记忆值恢复缩放。
-            preservedCamPos = Find.CameraDriver.MapPosition.ToVector3();
+            // 用浮点相机位置（同 SeamlessCameraFocus）：MapPosition 是取整格，反复跨缝点击会每次丢
+            // 不足一格的偏移，切图后画面出现微小位移。
+            preservedCamPos = MapRuntime.Current.Rendering.CameraPosition;
             preservedCamSize = Find.CameraDriver.RootSize;
             crossMapOffset = offset.ToVector3();
             hasCrossMapContext = true;
