@@ -452,8 +452,11 @@ namespace RimExodus
             return layer switch
             {
                 ReferenceLayer.Terrain => (true, nref.baseTerrain[idx]),
+                // 389 快照是 void 裁切前对整个方形克隆的，`baseBuilding` 里含门/墙/家具等一切 Building；
+                // 本层语义是「自然岩体」，与活图分支的 RockDefAt 同判据。不过滤的话，邻图边缘的一扇门
+                // 会被当成岩体 spawn 到本图（bug31：海洋图里凭空立着一扇门）。
                 ReferenceLayer.Building => nref.baseBuilding != null && idx < nref.baseBuilding.Length
-                    ? (true, nref.baseBuilding[idx]) : (false, null),
+                    ? (true, NaturalRockOrNull(nref.baseBuilding[idx])) : (false, null),
                 ReferenceLayer.Roof => nref.baseRoof != null && idx < nref.baseRoof.Length
                     ? (true, nref.baseRoof[idx]) : (false, null),
                 _ => (false, null)
@@ -489,6 +492,10 @@ namespace RimExodus
                 ? edifice.def
                 : null;
         }
+
+        /// <summary>快照里的 Building 只接管自然岩体：非岩建筑按「本格无岩体」处理，与 <see cref="RockDefAt"/> 同判据。</summary>
+        private static ThingDef NaturalRockOrNull(ThingDef def)
+            => def != null && def.building != null && def.building.isNaturalRock ? def : null;
 
         internal static bool TryReadRockReference(Map neighborMap, PlanetTile neighborWorldTile, IntVec3 cell,
             out ThingDef rockDef)

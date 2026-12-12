@@ -3,6 +3,9 @@
   <!-- Seamless tile border zone: player cannot build within N cells of the polygon edge to prevent seam-stranding exploits. -->
   <RimExodus_BorderNoBuild>Cannot build in the seamless tile border zone.</RimExodus_BorderNoBuild>
 
+  <!-- World object label of a seamless tile map (was hardcoded English in C#, so DefInjected could not reach it). -->
+  <RimExodus_SeamlessTileMap>Seamless Tile Map</RimExodus_SeamlessTileMap>
+
   <!-- Settlement trader dialog (2026-08 seamless settlement access). -->
   <RimExodus_TalkToSettlementTrader>Talk to {0}</RimExodus_TalkToSettlementTrader>
   <RimExodus_SettlementTraderBusy>{0} is unable to talk right now.</RimExodus_SettlementTraderBusy>
