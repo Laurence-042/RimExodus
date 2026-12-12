@@ -20,6 +20,9 @@ well, I guess, maybe, probably... yes? Honestly, creating RimWorld mods is somet
 - 修复了 Vanilla Factions Expanded - Insectoids 2 的感染地块可能生成失败的问题。虫巢、菌毯和周边物件现在只出现在接缝带内侧的核心区。放不下的物件会跳过，地图继续生成，日志会列出失败示例和报告方法。（@Gargantua 报告）
   Fixed map generation failures on infected tiles in Vanilla Factions Expanded - Insectoids 2. Hives, creep and surrounding objects now stay entirely inside the seam band’s inner boundary. Objects that cannot be placed are skipped so map generation can continue. The log includes a failed placement and instructions for reporting it. (Reported by @Gargantua.)
 
+- 修复了把焦点切换到相邻地图后，邻图的画面和点击判定相对本地图整体偏移一格的问题。
+  Fixed neighboring maps being drawn, and clicks on them resolved, one cell off relative to the local map after switching focus to them.
+
 
 1.1.9
 - 原版邻图渲染的帧宿主与物理相机协调已迁入 RimExodus Framework；RimExodus 只提交可见地图计划，跨缝焦点切换的画面行为不变。
