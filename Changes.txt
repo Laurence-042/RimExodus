@@ -14,6 +14,9 @@ If what you’re really asking is whether I’ll make more RimWorld mods in the 
 well, I guess, maybe, probably... yes? Honestly, creating RimWorld mods is sometimes even more fun than playing the game itself, and I do have some ideas for further utilizing the cross-map mechanics I developed for RimExodus. But don't get your hopes up too high; after all, I need to refocus on my own game development first. Even if it does get finished, it'll likely flop hard, and I'll just go back to being a corporate drone. Everyone knows how that life goes.
 
 1.1.10
+- 使用 Vehicle Framework 时，较长载具跨图会优先走接缝内侧，减少下令后原地停住的情况。
+  With Vehicle Framework, longer vehicles now favor positions farther inside each map when crossing, reducing stalls after a move order.
+
 - 修复了部分模组组合下 RimExodus 的 Harmony 补丁可能整体未注册、而日志里没有可定位报错的问题；补丁现在逐类注册，某个类绑定失败只记录该类并继续注册其余补丁。（由 @jessefjxm 贡献，PR #8）
   Fixed RimExodus's Harmony patches potentially failing to register as a whole in some mod combinations without a locateable error in the log; patches are now registered class by class, and a failing class is reported without stopping the remaining registrations. (Contributed by @jessefjxm in PR #8.)
 

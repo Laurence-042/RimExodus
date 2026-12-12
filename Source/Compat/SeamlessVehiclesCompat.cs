@@ -42,12 +42,16 @@ namespace RimExodus
     /// CanReachVehicle 否决、自身格过不了 Standable 检查 → 恒 false）——于是"等待队列/看护踢发/
     /// 落点校正/网格自愈锤"逐个失效循环。根因只有一个：**先同步就绪化网格，再做一切判定**。
     ///
-    /// 本层四个 patch（全部手动绑定——VF 是可选依赖不能编译期引用；离线验证器不覆盖，须盯启动
+    /// VF PathFinderV2 按每一步的行驶方向检查整车占地。终点 AnyRotation 可站并不保证
+    /// 能从核心区驶入。两侧共用 SeamCandidates 优先留出转向余量，实际寻路仍交给 VF。
+    ///
+    /// 本层五个 patch（全部手动绑定——VF 是可选依赖不能编译期引用；离线验证器不覆盖，须盯启动
     /// 日志 "VF compat: bound" 行）：
     /// A. VehiclePathFollower.TryEnterNextPathCell Prefix——镜像踩点触发器（vehicle/nextCell 都是
     ///    public 字段）。含近距兜底：VF 的 Goto 终点按整车矩形解析成 spot 邻近格（A* 路径不正好
-    ///    止于 spot 格），活动 Bridge 许可 + BoundSpot 距载具切比雪夫 ≤2 时直接以 BoundSpot 触发
-    ///    传送——传送坐标映射只依赖 spot（"不校验格距"既有契约）。
+    ///    止于 spot 格），活动 Bridge 许可 + 当前位置或 nextCell 距 BoundSpot 在
+    ///    <see cref="VehicleNearRadius"/> 内时直接以 BoundSpot 触发传送——传送坐标映射只依赖
+    ///    spot（"不校验格距"既有契约）。nextCell 进圈也算，覆盖核心侧接近格恰好落在半径边缘。
     /// B. VehiclePathFollower.StartPath Prefix——镜像跨图桥接包装（playerForced job 目标在邻图 →
     ///    TryBridgeJob 以 NextJob=curJob 桥接）；仅 playerForced 分支。
     /// C. FloatMenuOptionProvider_OrderVehicle.PawnGotoAction Prefix——载具右键 GoHere 跨图桥接
@@ -73,6 +77,9 @@ namespace RimExodus
         private static FieldInfo _vehicleDefSizeField;
         private static PropertyInfo _vehicleDefProp;
         private static MethodInfo _notifyTeleportedMethod;
+        private static MethodInfo _stopDeadMethod;
+        private static FieldInfo _promiseField;
+        private static FieldInfo _pathQueueField;
         private static MethodInfo _requestGridsForMethod;
         private static MethodInfo _canReachVehicleMethod;
         private static MethodInfo _nonStandableBlockedMethod;
@@ -122,6 +129,9 @@ namespace RimExodus
                 _followerNextCellField = AccessTools.Field(_pathFollowerType, "nextCell");
                 _vehiclePatherField = AccessTools.Field(_vehiclePawnType, "vehiclePather");
                 _notifyTeleportedMethod = AccessTools.Method(_pathFollowerType, "Notify_Teleported");
+                _stopDeadMethod = AccessTools.Method(_pathFollowerType, "StopDead", Type.EmptyTypes);
+                _promiseField = _pathFollowerType.GetField("promise", BindingFlags.Instance | BindingFlags.NonPublic);
+                _pathQueueField = _pathFollowerType.GetField("pathQueue", BindingFlags.Instance | BindingFlags.NonPublic);
                 _vehicleDefProp = AccessTools.Property(_vehiclePawnType, "VehicleDef");
                 // VehicleDef 的尺寸成员是小写 size 字段（VF 源码直接 size.x/size.z）；
                 // 首版反射取 "Size" 恒 null → 落点搜索半径退化为默认 6（2026-08 实测
@@ -188,7 +198,8 @@ namespace RimExodus
                 // 核心判据：region 可达是单格语义，单独用它选终点会被 VF A* 的终点矩形门槛截断 →
                 // "ran out of path nodes" PatherFailed）。
                 _tryFindNearestStandableMethod = AccessTools.Method(AccessTools.TypeByName("Vehicles.PathingHelper"),
-                    "TryFindNearestStandableCell");
+                    "TryFindNearestStandableCell", new[] { _vehiclePawnType, typeof(IntVec3),
+                        typeof(IntVec3).MakeByRefType(), typeof(float) });
 
                 var bound = 0;
 
@@ -252,8 +263,12 @@ namespace RimExodus
                 _initialized = true;
                 if (bound < 5)
                     Log.Warning($"[RimExodus] VF compat: only {bound}/5 vehicle hooks bound; cross-map vehicle support is incomplete.");
+                if (_stopDeadMethod == null || _promiseField == null || _pathQueueField == null)
+                    Log.Warning("[RimExodus] VF compat: incomplete StopDead/promise/pathQueue binding; undetected path requests "
+                        + "from the previous job will not be cancelled before a cross-map transit order.");
                 Log.Message($"[RimExodus] VF compat: bound {bound} vehicle patches "
-                    + $"(grids={_requestGridsForMethod != null}, arrivalCheck={_nonStandableBlockedMethod != null}, reachability={_canReachVehicleMethod != null}).");
+                    + $"(grids={_requestGridsForMethod != null}, arrivalCheck={_nonStandableBlockedMethod != null}, "
+                    + $"reachability={_canReachVehicleMethod != null}, stopDead={_stopDeadMethod != null}, promise={_promiseField != null}, queue={_pathQueueField != null}).");
             }
             catch (Exception ex)
             {
@@ -281,14 +296,21 @@ namespace RimExodus
 
                 if (vehicle.Map == mapBefore
                     && SeamlessTransferGrants.TryGet(vehicle, out var vGrant)
-                    && vGrant.BoundSpot.IsValid
-                    && SeamlessGridMath.ChebyshevDistance(vehicle.Position, vGrant.BoundSpot) <= VehicleNearRadius(vehicle))
+                    && vGrant.BoundSpot.IsValid)
                 {
                     // 近距兜底：VF 的 A* 对多格载具把 Goto 终点解析成"整车可站"的 spot 邻近格，
                     // 路径不正好止于 spot 格——距 BoundSpot 在车长口径内（车头已探进传送圈）
                     // 直接以 BoundSpot 触发传送（坐标映射只依赖 spot，"不校验格距"既有契约）。
                     // 半径按整车最长边/2 缩放（2026-08：固定 ≤2 对大型载具过窄）。
-                    SeamlessMapTransferTrigger.TryTriggerTransfer(vehicle, vGrant.BoundSpot, mapBefore);
+                    // 同时看 nextCell（2026-11）：长条车的核心侧接近格可能恰好落在半径边缘，
+                    // 只看当前位置时"驶入半径为 R 的那一格"这一 ticks 不触发，车停在 goto 格后 job 结束、
+                    // 许可被清 → 跨图丢失。nextCell 进圈即算，覆盖 gap == R 的选点。
+                    var nearRadius = VehicleNearRadius(vehicle);
+                    if (SeamlessGridMath.ChebyshevDistance(vehicle.Position, vGrant.BoundSpot) <= nearRadius
+                        || SeamlessGridMath.ChebyshevDistance(nextCell, vGrant.BoundSpot) <= nearRadius)
+                    {
+                        SeamlessMapTransferTrigger.TryTriggerTransfer(vehicle, vGrant.BoundSpot, mapBefore);
+                    }
                 }
 
                 // 传送发生（判据 = Map 前后变化，同原版教训——不能用 Spawned 判定）：跳过原方法体，
@@ -510,19 +532,95 @@ namespace RimExodus
         /// </summary>
         public static int VehicleNearRadius(Pawn vehicle)
         {
-            if (!_initialized || vehicle == null) return 2;
+            return TryGetVehicleSize(vehicle, out var size) ? NearRadius(size) : 2;
+        }
+
+        private static int NearRadius(IntVec2 size) =>
+            Math.Max(2 * Math.Min(size.x, size.z), (Math.Max(size.x, size.z) + 1) / 2 + 1);
+
+        // 从带外圈到首个核心格通常已有三格余量。更长的车按半车长增加所需深度。
+        // 只调整选格优先级，狭窄地形仍允许 VF 验证较浅的位置。
+        internal static IEnumerable<IntVec3> SeamCandidates(IntVec3 center, int radius, int length,
+            SeamlessPolygonGeometry.SeamBandInfo band)
+        {
+            var minDepth = Math.Max(1, length / 2 - 2);
+            var preferCore = length >= 4 && band != null && band.TransitionDepth.Count != 0;
+            for (var pass = 0; pass < (preferCore ? 2 : 1); pass++)
+            {
+                foreach (var offset in GenRadial.RadialPattern)
+                {
+                    // 原版按欧氏距离排序，必须走到方窗外接圆才能覆盖切比雪夫对角格。
+                    if (offset.LengthHorizontalSquared > 2 * radius * radius) break;
+                    if (SeamlessGridMath.ChebyshevDistance(offset, IntVec3.Zero) > radius) continue;
+                    var cell = center + offset;
+                    if (preferCore)
+                    {
+                        var core = band.TransitionDepth.TryGetValue(cell, out var depth);
+                        if (!core && !band.Band.Contains(cell)) continue;
+                        if ((depth >= minDepth) != (pass == 0)) continue;
+                    }
+                    yield return cell;
+                }
+            }
+        }
+
+        // 生命周期仅限一次菜单探测或下令，不能把地形、占用和可达性结果带到下一次。
+        internal sealed class VehicleApproach
+        {
+            private readonly Pawn vehicle;
+            private readonly Map map;
+            private readonly int radius;
+            private readonly int length;
+            private readonly SeamlessPolygonGeometry.SeamBandInfo band;
+            private readonly HashSet<IntVec3> tested = new();
+
+            internal VehicleApproach(Pawn vehicle, Map map)
+            {
+                this.vehicle = vehicle;
+                this.map = map;
+                radius = 2;
+                if (!TryGetVehicleSize(vehicle, out var size)) return;
+                radius = NearRadius(size);
+                length = Math.Max(size.x, size.z);
+                if (length >= 4) band = GetSeamBand(map);
+            }
+
+            internal bool TryResolve(IntVec3 spot, out IntVec3 result)
+            {
+                foreach (var cell in SeamCandidates(spot, radius, length, band))
+                {
+                    if (!cell.InBounds(map) || !tested.Add(cell)) continue;
+                    // radius=0 只测当前格，避免 VF 从每个候选格再做一次重叠的径向搜索。
+                    if (VehicleStandableReflectionAvailable
+                        ? TryFindStandable(vehicle, cell, 0f, out result) && result == cell
+                        : CanReachLocal(vehicle, map, vehicle.Position, cell))
+                    {
+                        result = cell;
+                        return true;
+                    }
+                }
+                result = IntVec3.Invalid;
+                return false;
+            }
+        }
+
+        /// <summary>VehicleDef.size（小写 size 字段；双名兜底见 Register）。反射失败返回 false。</summary>
+        private static bool TryGetVehicleSize(Pawn vehicle, out IntVec2 size)
+        {
+            size = default;
+            if (!_initialized || vehicle == null) return false;
             try
             {
                 var def = _vehicleDefProp?.GetValue(vehicle);
-                var size = def == null ? null : _vehicleDefSizeField?.GetValue(def);
-                if (size is IntVec2 s && (s.x > 0 || s.z > 0))
+                if (def == null) return false;
+                if (_vehicleDefSizeField?.GetValue(def) is IntVec2 s && s.x > 0 && s.z > 0)
                 {
-                    var r = Math.Max(Math.Min(s.x, s.z) * 2, (Math.Max(s.x, s.z) + 1) / 2 + 1);
-                    return Math.Max(r, 2);
+                    size = s;
+                    return true;
                 }
             }
-            catch { /* 尺寸反射失败回落旧口径 */ }
-            return 2;
+            catch { /* 尺寸反射失败：调用方按旧口径处理 */ }
+            return false;
         }
 
         /// <summary>
@@ -531,12 +629,15 @@ namespace RimExodus
         /// 反射缺失返回 false（调用方回落旧环扫逻辑）。
         /// </summary>
         public static bool TryFindVehicleStandableNear(Pawn vehicle, IntVec3 cell, out IntVec3 result)
+            => TryFindStandable(vehicle, cell, VehicleNearRadius(vehicle), out result);
+
+        private static bool TryFindStandable(Pawn vehicle, IntVec3 cell, float radius, out IntVec3 result)
         {
             result = IntVec3.Invalid;
             if (!_initialized || vehicle == null || vehicle.Map == null || _tryFindNearestStandableMethod == null) return false;
             try
             {
-                var args = new object[] { vehicle, cell, IntVec3.Invalid, (float)VehicleNearRadius(vehicle) };
+                var args = new object[] { vehicle, cell, IntVec3.Invalid, radius };
                 _inVehicleStandableSearch = true;
                 try
                 {
@@ -551,7 +652,7 @@ namespace RimExodus
             }
             catch (Exception ex)
             {
-                Log.Error($"[RimExodus] VF compat: TryFindNearestStandableCell invoke failed (falling back to ring scan): {ex}");
+                Log.ErrorOnce($"[RimExodus] VF compat: TryFindNearestStandableCell invoke failed: {ex}", 187430924);
                 return false;
             }
         }
@@ -654,30 +755,21 @@ namespace RimExodus
             if (!_initialized || !IsVehicle(vehicle) || _nonStandableBlockedMethod == null) return true;
             try
             {
-                if (!IsBlockedAt(vehicle, map, cell, rotation)) return true;
-
-                var cap = 6;
-                try
+                var length = TryGetVehicleSize(vehicle, out var size) ? Math.Max(size.x, size.z) : 0;
+                var cap = Math.Max(6, 2 * length);
+                var band = length >= 4 ? GetSeamBand(map) : null;
+                // 一次落点搜索只取一次网格。逐格走 VF 自己的 Walkable，避免每格反射和装箱。
+                var grid = length > 0 ? GetPathGridFor(vehicle, map) : null;
+                var walkable = grid == null || _pathGridWalkableMethod == null ? null
+                    : (Func<IntVec3, bool>)Delegate.CreateDelegate(typeof(Func<IntVec3, bool>),
+                        grid, _pathGridWalkableMethod, false);
+                foreach (var candidate in SeamCandidates(cell, cap, length, band))
                 {
-                    var def = _vehicleDefProp?.GetValue(vehicle);
-                    var size = def == null ? null : _vehicleDefSizeField?.GetValue(def);
-                    if (size is IntVec2 s)
-                    {
-                        cap = Math.Max(6, 2 * Math.Max(s.x, s.z));
-                    }
-                }
-                catch { /* Size 反射失败用默认半径 */ }
-
-                foreach (var offset in GenRadial.RadialPattern)
-                {
-                    if (offset == IntVec3.Zero) continue;
-                    var candidate = cell + offset;
                     if (!candidate.InBounds(map)) continue;
-                    if (SeamlessGridMath.ChebyshevDistance(candidate, cell) > cap) break;
-                    var rot = ResolveStandableRotation(vehicle, map, candidate, rotation);
+                    var rot = ResolveStandableRotation(vehicle, map, candidate, rotation, size, walkable);
                     if (!rot.IsValid) continue;
-                    if (RimExodusLog.Enabled(RimExodusLogModule.Compat))
-                        Log.Message($"[RimExodus] VF compat: arrival cell {cell} unusable for {vehicle.LabelShort}, "
+                    if (candidate != cell && RimExodusLog.Enabled(RimExodusLogModule.Compat))
+                        Log.Message($"[RimExodus] VF compat: arrival {cell} for {vehicle.LabelShort} "
                             + $"resolved to {candidate} (rot {rot.AsInt}) on map {map.uniqueID}.");
                     cell = candidate;
                     rotation = rot;
@@ -692,20 +784,36 @@ namespace RimExodus
             }
             catch (Exception ex)
             {
-                Log.Error($"[RimExodus] VF compat: TryResolveVehicleArrivalCell failed (cell kept as-is): {ex}");
-                return true;
+                Log.Error($"[RimExodus] VF compat: TryResolveVehicleArrivalCell failed (transfer rejected): {ex}");
+                return false;
+            }
+        }
+
+        /// <summary>目标图接缝带几何（未接入层/反射缺失返回 null；调用方按无 band 处理）。</summary>
+        private static SeamlessPolygonGeometry.SeamBandInfo GetSeamBand(Map map)
+        {
+            try
+            {
+                var tile = SeamlessTileRegistry.GetMapWorldTile(map);
+                return tile.Valid ? SeamlessPolygonGeometry.BuildSeamBand(tile, map.Size.x) : null;
+            }
+            catch (Exception ex)
+            {
+                Log.ErrorOnce($"[RimExodus] VF compat: seam band lookup failed on map {map?.uniqueID}: {ex.Message}", 187430922);
+                return null;
             }
         }
 
         /// <summary>候选格上首个可站朝向（当前朝向优先；四向全败返回 Invalid）。</summary>
-        private static Rot4 ResolveStandableRotation(Pawn vehicle, Map map, IntVec3 cell, Rot4 current)
+        private static Rot4 ResolveStandableRotation(Pawn vehicle, Map map, IntVec3 cell, Rot4 current,
+            IntVec2 size, Func<IntVec3, bool> walkable)
         {
-            if (!IsBlockedAt(vehicle, map, cell, current)) return current;
+            if (!IsBlockedAt(vehicle, map, cell, current, size, walkable)) return current;
             for (int i = 0; i < 4; i++)
             {
                 var rot = new Rot4(i);
                 if (rot == current) continue;
-                if (!IsBlockedAt(vehicle, map, cell, rot)) return rot;
+                if (!IsBlockedAt(vehicle, map, cell, rot, size, walkable)) return rot;
             }
             return Rot4.Invalid;
         }
@@ -728,7 +836,8 @@ namespace RimExodus
                     if (offset == IntVec3.Zero) continue;
                     var candidate = center + offset;
                     if (!candidate.InBounds(map)) continue;
-                    if (SeamlessGridMath.ChebyshevDistance(candidate, center) > cap) break;
+                    if (offset.LengthHorizontalSquared > 2 * cap * cap) break;
+                    if (SeamlessGridMath.ChebyshevDistance(candidate, center) > cap) continue;
                     if (samples >= 8) break;
                     samples++;
                     bool walkable = pathGrid == null || _pathGridWalkableMethod == null
@@ -763,6 +872,27 @@ namespace RimExodus
         }
 
         /// <summary>
+        /// VF StartPath 不清除旧请求和排队路径。StopDead 会重置朝向、触发停车事件，
+        /// 且 Dispose 可能同步等待路径计算，只在替换确有遗留工作的移动命令时调用。
+        /// </summary>
+        public static void CancelVehiclePatherWork(Pawn vehicle)
+        {
+            if (!IsVehicle(vehicle) || _stopDeadMethod == null) return;
+            try
+            {
+                var follower = _vehiclePatherField?.GetValue(vehicle);
+                if (follower == null) return;
+                if (_promiseField?.GetValue(follower) != null
+                    || _pathQueueField?.GetValue(follower) is System.Collections.ICollection queue && queue.Count > 0)
+                    _stopDeadMethod.Invoke(follower, null);
+            }
+            catch (Exception ex)
+            {
+                Log.ErrorOnce($"[RimExodus] VF compat: CancelVehiclePatherWork failed (swallowed): {ex.Message}", 187430923);
+            }
+        }
+
+        /// <summary>
         /// 整车阻挡判定（跨图复刻 VF <c>Drivable</c> 口径，2026-08-25 第五轮修正）：
         /// 矩形每格 = 目标图该车型 VF pathGrid 可走 + 无他车占用——**刻意不扫 thingGrid**
         /// （VF 原生 <c>Drivable</c>/<c>DrivableRectOnCell</c> 同款宽容：树/植物在 costGrid 里只是
@@ -772,22 +902,20 @@ namespace RimExodus
         /// + West→East/South→North 朝向归一化）。pathGrid 反射缺失时回落旧 NonStandableOrVehicleBlocked
         /// （固定朝向调用，保底不崩）。
         /// </summary>
-        private static bool IsBlockedAt(Pawn vehicle, Map map, IntVec3 cell, Rot4 rot)
+        private static bool IsBlockedAt(Pawn vehicle, Map map, IntVec3 cell, Rot4 rot,
+            IntVec2 size, Func<IntVec3, bool> walkable)
         {
-            var pathGrid = GetPathGridFor(vehicle, map);
-            var def = _vehicleDefProp?.GetValue(vehicle);
-            var size = def == null ? null : _vehicleDefSizeField?.GetValue(def) as IntVec2?;
-            if (pathGrid == null || _pathGridWalkableMethod == null || size == null)
+            if (walkable == null)
             {
                 return (bool)_nonStandableBlockedMethod.Invoke(null, new object[] { vehicle, map, cell, rot });
             }
             if (rot == Rot4.West) rot = Rot4.East;
             if (rot == Rot4.South) rot = Rot4.North;
-            var rect = GenAdj.OccupiedRect(cell, rot, size.Value);
+            var rect = GenAdj.OccupiedRect(cell, rot, size);
             foreach (var rectCell in rect.Cells)
             {
                 if (!rectCell.InBounds(map)) return true;
-                if (!(bool)_pathGridWalkableMethod.Invoke(pathGrid, new object[] { rectCell })) return true;
+                if (!walkable(rectCell)) return true;
             }
             foreach (var other in map.mapPawns.AllPawnsSpawned)
             {

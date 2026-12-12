@@ -330,6 +330,7 @@ namespace RimExodus
             job.canBashFences = canBashFences;
             job.expiryInterval = GrantTimeoutTicks;
             grant.Driver = job;
+            SeamlessVehiclesCompat.CancelVehiclePatherWork(pawn);
             pawn.jobs.StartJob(job, JobCondition.InterruptForced);
         }
 

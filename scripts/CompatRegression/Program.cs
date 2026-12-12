@@ -32,6 +32,32 @@ public static class Audit
     public static bool Global, OnThread, ThrowGetter;
     public static bool ReadGlobal() => ThrowGetter ? throw new InvalidOperationException("Injected getter failure") : Global;
     public static bool ReadThread() => OnThread;
+    private static void CheckVehicleCandidates(BindingFlags flags, Action<bool, string> check)
+    {
+        var candidates = typeof(RimExodus.SeamlessVehiclesCompat).GetMethod("SeamCandidates", flags)!;
+        var band = new RimExodus.SeamlessPolygonGeometry.SeamBandInfo();
+        var origin = new IntVec3(20, 0, 20);
+        var corner = origin + new IntVec3(4, 0, 4);
+        var shallow = origin + new IntVec3(1, 0, 0);
+        var edge = origin + new IntVec3(-1, 0, 0);
+        band.TransitionDepth[origin] = 1;
+        band.TransitionDepth[corner] = 2;
+        band.Band.Add(edge);
+        band.Band.Add(shallow);
+        IntVec3[] Search(IntVec3 center, int length) =>
+            ((IEnumerable<IntVec3>)candidates.Invoke(null, new object[] { center, 4, length, band })!).ToArray();
+
+        var cells = Search(origin, 5);
+        check(cells.Length == 4 && cells.Distinct().Count() == 4, "vehicle search skips void and visits each cell once");
+        check(cells[0] == origin && cells[1] == corner && cells.Skip(2).Contains(edge),
+            "obstructed core retains seam fallback and diagonal corner");
+        check(Search(origin, 8)[0] == corner, "larger vehicle prefers deeper core");
+        check(Search(edge, 5)[0] == origin, "long vehicle approaches seam from core");
+        check(Search(edge, 3)[0] == edge, "small vehicle retains nearest landing");
+        check(GenRadial.NumCellsInRadius(0f) == 1 && GenRadial.RadialPattern[0] == IntVec3.Zero,
+            "zero-radius VF query visits only requested cell");
+    }
+
     public static void Run(bool drift, bool shared)
     {
         int checks = 0;
@@ -39,6 +65,7 @@ public static class Audit
         var assembly = typeof(RimExodus.RimExodusMod).Assembly;
         const BindingFlags statics = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
         CheckSeamlessLayerTopology(assembly, statics, Check);
+        CheckVehicleCandidates(statics, Check);
         var preview = assembly.GetType("RimExodus.SeamlessMapPreviewCompat", true)!;
         if (!drift)
         {

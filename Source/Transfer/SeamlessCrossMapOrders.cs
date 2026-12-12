@@ -111,6 +111,7 @@ namespace RimExodus
             }
             grant.Driver = job;
             gotoContinuation?.ApplyToTransit(job);
+            SeamlessVehiclesCompat.CancelVehiclePatherWork(pawn);
             pawn.jobs.StartJob(job, JobCondition.InterruptForced);
 
             if (RimExodusLog.Enabled(RimExodusLogModule.Transfer))
@@ -191,11 +192,7 @@ namespace RimExodus
             var costs1 = SeamlessPathCostField.FloodCosts(fromMap, pawn.Position, spotCells, pawn);
             var costs2 = SeamlessPathCostField.FloodCosts(toMap, destCell, arrivals, pawn);
 
-            // VF 载具（2026-08-25"无法通过此处"修复）：pawn 权重选出的 spot 对 VehicleDef 可能不可达
-            // （带外圈地形/网格状态），对 VF 的 A* 是 "ran out of cells to process" → PatherFailed →
-            // 许可被清、循环刷红字。车辆分支改按 total 代价序逐个过 CanReachLocal（VF 口径可达性，
-            // region 缓存）验证，首个真可达者当选；全部不可达 → 请求 VF 网格惰性重建（状态自愈）后
-            // 本轮如实返回 false（菜单侧同步诚实化，见 VehicleCanGotoPostfix）。pawn 分支保持原逻辑零变化。
+            // 双侧单格代价只用于排序。载具还需在绑定点附近找到 VF 允许的整车终点。
             if (SeamlessVehiclesCompat.IsVehicle(pawn))
             {
                 return TryPickVehicleBridgeSpot(pawn, fromMap, spots, costs1, costs2, out exitSpot, out gotoCell, out costDebug);
@@ -250,54 +247,7 @@ namespace RimExodus
         }
 
         /// <summary>
-        /// 载具近 spot 选格：优先 VF 原生"就近合法终点"（TryFindNearestStandableCell——整车矩形
-        /// DrivableRectOnCell(AnyRotation) + 无他车 + CanReachVehicle，径向第 0 格即 spot 自身，
-        /// 直达/近搜一体）。region 可达（CanReachLocal）是单格语义、对矩形一无所知——单独用它选
-        /// 终点会被 VF A* 的终点矩形门槛截断 → "ran out of path nodes" PatherFailed（2026-08 第三轮
-        /// 教训，勿回退为纯 region 判据）；反射缺失时回落旧环扫（此时只能保证 region 可达）。
-        /// </summary>
-        private static bool TryResolveVehicleGotoCell(Pawn pawn, Map fromMap, IntVec3 spotCell, out IntVec3 gotoCell)
-        {
-            if (SeamlessVehiclesCompat.TryFindVehicleStandableNear(pawn, spotCell, out gotoCell))
-            {
-                return true;
-            }
-            // 回落仅当 VF 规范函数反射缺失（此时无法按矩形判据选点，退回 region 口径的旧环扫）；
-            // 反射在位而搜索失败 = 半径内真无整车可立格，不得用 region 可达格顶替（A* 终点门槛会截断）。
-            if (SeamlessVehiclesCompat.VehicleStandableReflectionAvailable) return false;
-            if (SeamlessVehiclesCompat.CanReachLocal(pawn, fromMap, pawn.Position, spotCell))
-            {
-                gotoCell = spotCell;
-                return true;
-            }
-            var maxRing = SeamlessVehiclesCompat.VehicleNearRadius(pawn);
-            for (int ring = 1; ring <= maxRing; ring++)
-            {
-                for (int dx = -ring; dx <= ring; dx++)
-                {
-                    for (int dz = -ring; dz <= ring; dz++)
-                    {
-                        if (Math.Max(Math.Abs(dx), Math.Abs(dz)) != ring) continue; // 只扫本环外沿
-                        var candidate = new IntVec3(spotCell.x + dx, 0, spotCell.z + dz);
-                        if (!candidate.InBounds(fromMap)) continue;
-                        if (SeamlessVehiclesCompat.CanReachLocal(pawn, fromMap, pawn.Position, candidate))
-                        {
-                            gotoCell = candidate;
-                            return true;
-                        }
-                    }
-                }
-            }
-            gotoCell = IntVec3.Invalid;
-            return false;
-        }
-
-        /// <summary>
-        /// 载具版桥接选点：按"单跳总代价"升序（平手取 C1 小者）逐个过 VF 口径可达性
-        /// （<see cref="SeamlessVehiclesCompat.CanReachLocal"/>——对 VehicleDef 的 region 图判真），
-        /// 首个真可达者当选；无有限 total 的按 C1 序兜底（"走到最近可达点停下"降级）。
-        /// 全部不可达 = 本图该 VehicleDef 无路可到接缝（真实地形/网格状态），如实返回 false
-        /// （菜单侧 VehicleCanGotoPostfix 同口径实测，不会出现"放行后空转"）。
+        /// 先按双侧总代价，再按仅来源侧有路的 C1 选点。两组互斥，共用本次的候选格去重表。
         /// </summary>
         private static bool TryPickVehicleBridgeSpot(Pawn pawn, Map fromMap, List<Thing> spots,
             int[] costs1, int[] costs2, out Thing exitSpot, out IntVec3 gotoCell, out string costDebug)
@@ -312,7 +262,7 @@ namespace RimExodus
             {
                 if (costs1[i] == int.MaxValue) continue;
                 if (costs2[i] != int.MaxValue) ordered.Add(i);
-                fallback.Add(i);
+                else fallback.Add(i);
             }
             ordered.Sort((a, b) =>
             {
@@ -322,17 +272,19 @@ namespace RimExodus
             });
             fallback.Sort((a, b) => costs1[a].CompareTo(costs1[b]));
 
-            foreach (var idx in ordered)
+            var approach = new SeamlessVehiclesCompat.VehicleApproach(pawn, fromMap);
+            for (var rank = 0; rank < ordered.Count; rank++)
             {
-                if (!TryResolveVehicleGotoCell(pawn, fromMap, spots[idx].Position, out var gc)) continue;
+                var idx = ordered[rank];
+                if (!approach.TryResolve(spots[idx].Position, out var gc)) continue;
                 exitSpot = spots[idx];
                 gotoCell = gc;
-                costDebug = $"VF-reached C1={costs1[idx]} C2={costs2[idx]} total={costs1[idx] + costs2[idx]} (rank {ordered.IndexOf(idx) + 1}/{ordered.Count})";
+                costDebug = $"VF-reached C1={costs1[idx]} C2={costs2[idx]} total={costs1[idx] + costs2[idx]} (rank {rank + 1}/{ordered.Count})";
                 return true;
             }
             foreach (var idx in fallback)
             {
-                if (!TryResolveVehicleGotoCell(pawn, fromMap, spots[idx].Position, out var gc)) continue;
+                if (!approach.TryResolve(spots[idx].Position, out var gc)) continue;
                 exitSpot = spots[idx];
                 gotoCell = gc;
                 costDebug = $"VF-reached fallback C1-only={costs1[idx]}";
@@ -417,15 +369,16 @@ namespace RimExodus
             // 按距离升序排序，依次尝试可达性。
             candidates.Sort((a, b) => a.distSq.CompareTo(b.distSq));
             var isVehicle = SeamlessVehiclesCompat.IsVehicle(pawn);
+            var approach = isVehicle ? new SeamlessVehiclesCompat.VehicleApproach(pawn, fromMap) : null;
             foreach (var (spot, _) in candidates)
             {
                 // VF 载具（2026-08）：可达性走 VF 口径（CanReachVehicle，按该 VehicleDef 的
                 // 悬浮/轮式/涉水网格判定）——原版 CanReach + TraverseParms.For(pawn) 对载具不成立。
                 // 2026-08-25 放宽：spot 格对大型多格载具的整车矩形常不可立（接缝带 ~3 格宽），
-                // 近 spot ≤2 选格与执行侧同口径（TryResolveVehicleGotoCell）。
+                // 近 spot 选格（VehicleNearRadius，长条车走核心侧）与执行侧同口径。
                 IntVec3 gc = IntVec3.Invalid;
                 var ok = isVehicle
-                    ? TryResolveVehicleGotoCell(pawn, fromMap, spot.Position, out gc)
+                    ? approach.TryResolve(spot.Position, out gc)
                     : SeamlessVehiclesCompat.CanReachLocal(pawn, fromMap, pawn.Position, spot.Position);
                 if (ok)
                 {
@@ -436,7 +389,8 @@ namespace RimExodus
             }
             if (isVehicle && candidates.Count > 0 && RimExodusLog.Enabled(RimExodusLogModule.Transfer))
                 Log.Message($"[RimExodus] VehicleCanGoto probe: no reachable bridge spot for {pawn.LabelShort} "
-                    + $"({candidates.Count} candidates to map {toMap.uniqueID}) — seam not standable for this VehicleDef within 2 cells of any spot.");
+                    + $"({candidates.Count} candidates to map {toMap.uniqueID}) — seam not standable for this VehicleDef "
+                    + $"within {SeamlessVehiclesCompat.VehicleNearRadius(pawn)} cells of any spot.");
             return false;
         }
     }
