@@ -23,10 +23,30 @@ namespace RimExodus
         private bool registered;
         private bool wasEnabled;
         public static bool Enabled => RimExodusMod.Settings?.nativeNeighborRendering == true;
+        [System.ThreadStatic] private static bool drawingLightingSection;
+        private static readonly System.Func<MapDrawCommand, bool?> SelectOverlayClip = _ =>
+        {
 #if RIMWORLD_1_7
-        private static readonly System.Func<MapDrawCommand, bool?> ExcludeHorizon = _ =>
-            SeamlessEndlessHorizonCompat.Drawing ? false : null;
+            if (SeamlessEndlessHorizonCompat.Drawing) return false;
 #endif
+            // The last row/column can be smaller than REF's automatic 17 × 17 threshold.
+            if (drawingLightingSection) return true;
+            return null;
+        };
+
+        // LightOverlay is shared with other passes. Scope the opt-in to the layer itself.
+        [HarmonyPatch(typeof(MapDrawLayer), nameof(MapDrawLayer.DrawLayer))]
+        private static class LightingSectionPatch
+        {
+            [HarmonyPriority(Priority.Last)]
+            private static void Prefix(MapDrawLayer __instance, out bool __state)
+            {
+                __state = drawingLightingSection;
+                drawingLightingSection = __instance is SectionLayer_LightingOverlay;
+            }
+
+            private static void Finalizer(bool __state) => drawingLightingSection = __state;
+        }
         public SeamlessNativeRendering(Game game) { }
 
         private void PrepareFrame()
@@ -144,11 +164,7 @@ namespace RimExodus
             => new MapRenderPlan(map, transform, view, new MapRenderOptions
             {
                 OverlayFootprint = SeamlessPolygonGeometry.GetCachedPolygonVertices(tile, map.Size.x),
-#if RIMWORLD_1_7
-                OverlayClipSelector = ExcludeHorizon
-#else
-                OverlayClipSelector = null
-#endif
+                OverlayClipSelector = SelectOverlayClip
             });
         [HarmonyPatch(typeof(Game), nameof(Game.UpdatePlay))]
         private static class PreparePatch

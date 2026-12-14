@@ -32,6 +32,14 @@ public static class Audit
     public static bool Global, OnThread, ThrowGetter;
     public static bool ReadGlobal() => ThrowGetter ? throw new InvalidOperationException("Injected getter failure") : Global;
     public static bool ReadThread() => OnThread;
+    // Observe the actual patched DrawLayer scope without submitting a mesh to the GPU.
+    private sealed class LightingProbe : SectionLayer_LightingOverlay
+    {
+        public LightingProbe(Section section) : base(section) { }
+        public Func<bool> OnVisible;
+        public override bool Visible => OnVisible();
+    }
+
     private static void CheckVehicleCandidates(BindingFlags flags, Action<bool, string> check)
     {
         var candidates = typeof(RimExodus.SeamlessVehiclesCompat).GetMethod("SeamCandidates", flags)!;
@@ -121,6 +129,20 @@ public static class Audit
                 typeof(RimExodus.Maps.MapCombatModule).GetMethod("InstallCombatPatches", statics)!.Invoke(null, new object[] { harmony });
             }
             harmony.PatchAll(assembly);
+            var selectClip = (Func<RimExodus.Maps.MapDrawCommand, bool?>)typeof(RimExodus.SeamlessNativeRendering)
+                .GetField("SelectOverlayClip", statics)!.GetValue(null)!;
+            var lighting = (LightingProbe)RuntimeHelpers.GetUninitializedObject(typeof(LightingProbe));
+            lighting.OnVisible = () =>
+            {
+                Check(selectClip(default) == true, "lighting opts in even for partial edge sections");
+                return false;
+            };
+            lighting.DrawLayer();
+            Check(selectClip(default) == null, "other submissions retain automatic clipping");
+            lighting.OnVisible = () => throw new InvalidOperationException("lighting probe");
+            try { lighting.DrawLayer(); }
+            catch (InvalidOperationException ex) when (ex.Message == "lighting probe") { }
+            Check(selectClip(default) == null, "failed lighting draw restores automatic clipping");
             foreach (var method in new[]
             {
                 AccessTools.Method(typeof(IncidentWorker_Raid), nameof(IncidentWorker_Raid.TryGenerateRaidInfo)),
