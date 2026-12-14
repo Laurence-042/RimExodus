@@ -161,8 +161,14 @@ namespace RimExodus
             internal readonly Dictionary<IntVec3, bool> MaskCache = new Dictionary<IntVec3, bool>();
         }
 
-        private readonly List<ViewInfo> viewInfos = new List<ViewInfo>(8);
+        private readonly List<ViewInfo> viewInfos = new List<ViewInfo>(16);
+        private readonly List<SeamlessTileGraph.NeighborInfo> geometryNeighbors =
+            new List<SeamlessTileGraph.NeighborInfo>(8);
         private int viewInfoCount;
+        // Visible/renderable entries are [0, visibleViewCount): host first, then host's direct neighbours.
+        // Entries after that are geometry-only (direct neighbours of visible maps) so shared vertices at
+        // three-map corners don't depend on which maps happen to be direct neighbours of the host.
+        private int visibleViewCount;
 
         private ViewInfo AddViewInfo(Map map, PlanetTile tile, Matrix4x4 transform, Vector2 offset)
         {
@@ -189,6 +195,7 @@ namespace RimExodus
             SeamlessTileGraph.PopulateNeighbors(host, neighbors);
             var view = Find.CameraDriver.CurrentViewRect.ExpandedBy(1);
             viewInfoCount = 0;
+            visibleViewCount = 0;
             AddViewInfo(host, hostTile, Matrix4x4.identity, Vector2.zero);
 #if RIMWORLD_1_7
             // REF clips LocalView to the source rectangle. EH's public external-draw API needs
@@ -207,12 +214,43 @@ namespace RimExodus
 #endif
                 AddViewInfo(neighbor.map, neighbor.map.Tile, transform, new Vector2(offset.x, offset.z));
             }
+            visibleViewCount = viewInfoCount;
+
+            // Seam footprint geometry needs every direct neighbour of every visible map, even when
+            // that neighbour is two hops from the host and not rendered itself: a visible map's
+            // polygon vertices are intersections/expansions of all its incident seam edges. If
+            // those hidden neighbours are omitted, changing the host changes which edges are
+            // expanded and shared vertices shift by ~1 cell at three-map corners.
+            for (var i = 0; i < visibleViewCount; i++)
+            {
+                var baseInfo = viewInfos[i];
+                geometryNeighbors.Clear();
+                SeamlessTileGraph.PopulateNeighbors(baseInfo.Map, geometryNeighbors);
+                for (var j = 0; j < geometryNeighbors.Count; j++)
+                {
+                    var nm = geometryNeighbors[j].map;
+                    if (nm == null || nm.Disposed || IncrementalMapGenerator.IsGenerating(nm)
+                        || SeamlessDormancyManager.IsDormant(nm)) continue;
+                    var already = false;
+                    for (var k = 0; k < viewInfoCount; k++)
+                    {
+                        if (viewInfos[k].Map != nm) continue;
+                        already = true;
+                        break;
+                    }
+                    if (already) continue;
+                    if (!SeamlessViewProjection.TryProject(nm, Vector3.zero, baseInfo.Map, out var rel)) continue;
+                    var offset = baseInfo.Offset + new Vector2(rel.x, rel.z);
+                    var transform = Matrix4x4.Translate(new Vector3(offset.x, 0f, offset.y));
+                    AddViewInfo(nm, nm.Tile, transform, offset);
+                }
+            }
 
             BuildSeamFootprints(host);
             PrepareSnowOwnership(host);
 
 #if RIMWORLD_1_7
-            for (var i = 0; i < viewInfoCount; i++)
+            for (var i = 0; i < visibleViewCount; i++)
             {
                 var info = viewInfos[i];
                 endlessHorizonPlans.Add(CreateView(info.Map, info.Tile, info.Transform, view, info.Applied,
@@ -237,7 +275,7 @@ namespace RimExodus
                 output.Add(plan);
             }
 #else
-            for (var i = 1; i < viewInfoCount; i++)
+            for (var i = 1; i < visibleViewCount; i++)
             {
                 var info = viewInfos[i];
                 output.Add(CreateView(info.Map, info.Tile, info.Transform, view, info.Applied));
@@ -256,7 +294,7 @@ namespace RimExodus
         private void PrepareSnowOwnership(Map host)
         {
             var maskOn = CellMaskEnabled;
-            for (var i = 0; i < viewInfoCount; i++)
+            for (var i = 0; i < visibleViewCount; i++)
             {
                 var info = viewInfos[i];
                 info.DrawOrder = Find.Maps.IndexOf(info.Map);
@@ -314,7 +352,7 @@ namespace RimExodus
             keep = ServesSnow(self.Map, cell - RoundOffset(self.Offset));
             if (keep && self.DrawOrder >= 0)
             {
-                for (var i = 0; i < viewInfoCount; i++)
+                for (var i = 0; i < visibleViewCount; i++)
                 {
                     var other = viewInfos[i];
                     if (other == self || other.DrawOrder <= self.DrawOrder) continue;
@@ -330,7 +368,7 @@ namespace RimExodus
         /// <summary>当前帧可见图集合里的 offset/绘制序号（找不到 = 这张图不在可见集合里）。</summary>
         internal bool TryGetViewInfo(Map map, out Vector2 offset, out int drawOrder)
         {
-            for (var i = 0; i < viewInfoCount; i++)
+            for (var i = 0; i < visibleViewCount; i++)
             {
                 if (viewInfos[i].Map != map) continue;
                 offset = viewInfos[i].Offset;
@@ -347,7 +385,7 @@ namespace RimExodus
         {
             if (!TryGetViewInfo(map, out var offset, out var order)) return false;
             if (!ServesSnow(map, displayCell - RoundOffset(offset))) return false;
-            for (var i = 0; i < viewInfoCount; i++)
+            for (var i = 0; i < visibleViewCount; i++)
             {
                 var other = viewInfos[i];
                 if (other.Map == map || other.DrawOrder <= order) continue;
@@ -359,7 +397,7 @@ namespace RimExodus
         /// <summary>该图当前帧的 A2b 裁剪多边形（源图本地坐标）与 display offset。</summary>
         internal bool TryGetFootprint(Map map, out IReadOnlyList<Vector2> footprint, out Vector2 offset)
         {
-            for (var i = 0; i < viewInfoCount; i++)
+            for (var i = 0; i < visibleViewCount; i++)
             {
                 if (viewInfos[i].Map != map) continue;
                 footprint = viewInfos[i].Applied;
@@ -402,7 +440,7 @@ namespace RimExodus
         {
             depth = 0f;
             var found = false;
-            for (var i = 0; i < viewInfoCount; i++)
+            for (var i = 0; i < visibleViewCount; i++)
             {
                 var v = viewInfos[i];
                 if (v.Map == exclude || v.Map?.snowGrid == null) continue;
@@ -467,7 +505,11 @@ namespace RimExodus
                     var edgeB = WorldTileGeometry.FindNeighborIndex(b.Tile, a.Tile);
                     if (edgeA < 0 || edgeB < 0) continue;
                     pairs++;
-                    var aIsOwner = a.Map == host || (b.Map != host && a.Map.uniqueID < b.Map.uniqueID);
+                    // 参考边必须与当前焦点（host）无关：两图各自的切平面投影 + 整数偏移下，
+                    // 同一条世界共享边在两端局部帧里并不完全重合；若随 host 换参考端，切图瞬间
+                    // A2b 缝线会整体跳约一格。固定按 uniqueID 小的一端作参考，
+                    // 同一对邻居在任何 host 下都得到同一条世界缝线。
+                    var aIsOwner = a.Map.uniqueID < b.Map.uniqueID;
                     var owner = aIsOwner ? a : b;
                     var other = aIsOwner ? b : a;
                     var ownerEdge = aIsOwner ? edgeA : edgeB;
@@ -524,8 +566,8 @@ namespace RimExodus
                 lastAdjusted = adjusted;
                 lastRejected = rejected;
                 lastPairs = pairs;
-                Log.Message("[RimExodus] seam footprint: views=" + viewInfoCount + " pairs=" + pairs
-                            + " edges=" + adjusted + " rejected=" + rejected + " host=" + host.uniqueID);
+                Log.Message("[RimExodus] seam footprint: views=" + visibleViewCount + " geo=" + viewInfoCount
+                            + " pairs=" + pairs + " edges=" + adjusted + " rejected=" + rejected + " host=" + host.uniqueID);
             }
         }
 

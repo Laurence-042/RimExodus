@@ -28,6 +28,9 @@ well, I guess, maybe, probably... yes? Honestly, creating RimWorld mods is somet
 - 无缝地块在世界对象列表和选择栏里的名字现在走本地化词条，简体中文下显示为「无缝地块」，不再固定显示英文。
   Seamless tile maps now use a localized key for their world object label, so Simplified Chinese shows 无缝地块 instead of a hardcoded English name.
 
+- 修复了在不同地图间切换焦点时，雪天接缝的裁剪线位置随之偏移、导致同一处接缝在不同地图视角下看起来不一致的问题。
+  Fixed the snow seam clipping line shifting when switching focus between maps, so the same seam stays in a consistent position across map views.
+
 
 1.1.9
 - 原版邻图渲染的帧宿主与物理相机协调已迁入 RimExodus Framework；RimExodus 只提交可见地图计划，跨缝焦点切换的画面行为不变。
