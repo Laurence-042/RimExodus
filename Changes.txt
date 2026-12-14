@@ -17,6 +17,12 @@ well, I guess, maybe, probably... yes? Honestly, creating RimWorld mods is somet
 - 修复开启高兼容性原版邻图渲染时，地图上边和右边可能出现半透明色带的问题。（@jessefjxm 报告，#10）
   Fixed translucent bands along the top and right edges of maps when high-compatibility vanilla neighbor rendering is enabled. (Reported by @jessefjxm, #10.)
 
+- 在 RimWorld 1.7 并开启“高兼容性原版邻图渲染”时，相邻地图接缝两侧的雪面现在默认使用同一世界雪深与贴图相位，雪地接缝的明暗/纹理过渡更自然。不会修改存档、地形、屋顶或降雪模拟，旧存档直接生效；关闭该渲染设置即可恢复原行为。
+  On RimWorld 1.7 with “High-compatibility vanilla neighbor rendering” enabled, snow across neighboring map seams now shares one displayed snow depth and texture phase by default, making the snow tone and texture transition at seams more consistent. Saves, terrain, roofs, and snowfall simulation are not modified, so existing saves take effect immediately; turning that rendering setting off restores the previous behavior.
+
+- 高级诊断：在系统临时目录放置空文件 `rex-no-world-snow` / `rex-no-snow-phase-bake` 可分别临时关闭雪深显示对齐 / 相位对齐（删除恢复）；默认不写诊断日志，放置 `rex-world-snow-log` / `rex-snow-phase-log` 才会输出日志。
+  Advanced diagnostics: create empty `rex-no-world-snow` / `rex-no-snow-phase-bake` files in the system temp folder to temporarily disable snow-depth display alignment / phase alignment respectively (remove to restore); diagnostics are opt-in via `rex-world-snow-log` / `rex-snow-phase-log` and no log file is written by default.
+
 1.1.10（）
 - 使用 Vehicle Framework 时，较长载具跨图会优先走接缝内侧，减少下令后原地停住的情况。（@mafilonzo59 报告）
   With Vehicle Framework, longer vehicles now favor positions farther inside each map when crossing, reducing stalls after a move order. (Reported by @mafilonzo59.)

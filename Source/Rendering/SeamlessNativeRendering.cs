@@ -77,6 +77,9 @@ namespace RimExodus
                 SeamlessTileRenderer.ReleaseForRenderPathChange();
                 wasEnabled = Enabled;
             }
+#if RIMWORLD_1_7
+            WorldSnowField.Poll();
+#endif
             RefreshSnowLayersOnce();
         }
 
