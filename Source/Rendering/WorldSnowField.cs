@@ -45,6 +45,22 @@ namespace RimExodus
         private const int MapCheckFrames = 30;
         private const int StatsFlushFrames = 60;
         private const int SectionSize = 17;
+        private const int DirtySectionsPerFrame = 12;
+
+        private sealed class MapBuffers
+        {
+            internal int SizeX, SizeZ;
+            internal byte[] Status;
+            internal short[] AuthMap;
+            internal int[] AuthIndex;
+        }
+
+        private struct PendingDirty
+        {
+            internal Map Map;
+            internal int X, Z;
+            internal int Priority;
+        }
 
         private sealed class MapRef
         {
@@ -54,6 +70,7 @@ namespace RimExodus
             internal int Ox, Oz;
             internal int SizeX, SizeZ;
             internal NativeArray<float> Depth;
+            internal MapBuffers Buffers;
             internal short[] AuthMap;
             internal int[] AuthIndex;
             internal bool HasShared;
@@ -91,6 +108,11 @@ namespace RimExodus
         private static readonly List<MapRef> maps = new List<MapRef>();
         private static readonly Dictionary<Map, MapRef> byMap = new Dictionary<Map, MapRef>();
         private static readonly HashSet<long> dirtySections = new HashSet<long>();
+        private static readonly Dictionary<Map, MapBuffers> mapBuffers = new Dictionary<Map, MapBuffers>();
+        private static Game buffersGame;
+        private static readonly List<PendingDirty> pendingDirty = new List<PendingDirty>();
+        private static readonly HashSet<long> pendingDirtyKeys = new HashSet<long>();
+        private static int pendingDirtyCursor;
 
         private static Game builtGame;
         private static string builtSignature;
@@ -117,6 +139,8 @@ namespace RimExodus
         {
             if (mainThreadId == 0) mainThreadId = Thread.CurrentThread.ManagedThreadId;
             if (Thread.CurrentThread.ManagedThreadId != mainThreadId) return;
+
+            DrainDirtyQueue();
 
             if (!SeamlessNativeRendering.Enabled)
             {
@@ -250,6 +274,25 @@ namespace RimExodus
         }
 
         private static long Key(int wx, int wz) => ((long)wx << 32) ^ (uint)wz;
+
+        private static long PendingKey(Map map, int sx, int sz)
+            => ((long)(uint)map.uniqueID << 32) ^ ((long)(sx & 0xFFFF) << 16) ^ (long)(sz & 0xFFFF);
+
+        private static MapBuffers GetMapBuffers(Map map)
+        {
+            if (mapBuffers.TryGetValue(map, out var b) && b.SizeX == map.Size.x && b.SizeZ == map.Size.z)
+                return b;
+            var count = map.Size.x * map.Size.z;
+            b = new MapBuffers
+            {
+                SizeX = map.Size.x, SizeZ = map.Size.z,
+                Status = new byte[count],
+                AuthMap = new short[count],
+                AuthIndex = new int[count]
+            };
+            mapBuffers[map] = b;
+            return b;
+        }
 
         private static int Tick
         {
@@ -438,6 +481,14 @@ namespace RimExodus
         {
             var all = Find.Maps;
             if (all == null || all.Count < 2) return "no-maps";
+            if (buffersGame != Current.Game)
+            {
+                mapBuffers.Clear();
+                buffersGame = Current.Game;
+                pendingDirty.Clear();
+                pendingDirtyKeys.Clear();
+                pendingDirtyCursor = 0;
+            }
             var seenOrigins = new HashSet<long>();
             for (var i = 0; i < all.Count; i++)
             {
@@ -453,10 +504,12 @@ namespace RimExodus
                     return "warn:duplicate-origin uid" + m.uniqueID + " at " + ox + "," + oz;
                 var depth = DepthRef(m.snowGrid);
                 if (!depth.IsCreated) continue;
+                var buffers = GetMapBuffers(m);
+                Array.Clear(buffers.Status, 0, buffers.Status.Length);
                 var r = new MapRef
                 {
                     Index = maps.Count, Map = m, Uid = m.uniqueID, Ox = ox, Oz = oz,
-                    SizeX = m.Size.x, SizeZ = m.Size.z, Depth = depth
+                    SizeX = m.Size.x, SizeZ = m.Size.z, Depth = depth, Buffers = buffers
                 };
                 maps.Add(r);
                 byMap[m] = r;
@@ -477,11 +530,15 @@ namespace RimExodus
 
             var started = Environment.TickCount;
             var cache = new byte[maps.Count][];
-            var funnelAvailable = maps.Count <= 16;
-            var overlapStatus = funnelAvailable ? new Dictionary<long, ulong>(1024) : null;
+            for (var i = 0; i < maps.Count; i++) cache[i] = maps[i].Buffers.Status;
+            // The eligibility funnel is diagnostic only. Building it used to allocate a
+            // 124k-entry dictionary and walk every overlapping cell a second time even with
+            // the log gate off; only maintain it when the diagnostic log was on at build time.
+            var collectFunnel = logOn && maps.Count <= 16;
+            var overlapStatus = collectFunnel ? new Dictionary<long, ulong>(1024) : null;
             var skippedPairs = 0;
             var verifiedPairs = 0;
-            var skipDetails = new List<string>();
+            var skipDetails = logOn ? new List<string>() : null;
             for (var i = 0; i < maps.Count; i++)
             {
                 var a = maps[i];
@@ -500,21 +557,30 @@ namespace RimExodus
                     if (!HasLink(a.Map, b.Map) && !HasLink(b.Map, a.Map))
                     {
                         skippedPairs++;
-                        var detail = "[skip] pair=uid" + a.Uid + "-uid" + b.Uid + " reason=non-neighbor-overlap"
-                            + " originDelta=(" + (b.Ox - a.Ox) + "," + (b.Oz - a.Oz) + ")";
-                        skipDetails.Add(detail);
+                        if (skipDetails != null)
+                        {
+                            var detail = "[skip] pair=uid" + a.Uid + "-uid" + b.Uid + " reason=non-neighbor-overlap"
+                                + " originDelta=(" + (b.Ox - a.Ox) + "," + (b.Oz - a.Oz) + ")";
+                            skipDetails.Add(detail);
+                        }
                         continue;
                     }
                     verifiedPairs++;
                     for (var wz = z0; wz <= z1; wz++)
                     {
+                        var lzA = wz - a.Oz;
+                        var lzB = wz - b.Oz;
+                        var rowA = lzA * a.SizeX;
+                        var rowB = lzB * b.SizeX;
                         for (var wx = x0; wx <= x1; wx++)
                         {
-                            var la = new IntVec3(wx - a.Ox, 0, wz - a.Oz);
-                            var ia = a.Map.cellIndices.CellToIndex(la);
+                            var lxA = wx - a.Ox;
+                            var lxB = wx - b.Ox;
+                            var la = new IntVec3(lxA, 0, lzA);
+                            var ia = rowA + lxA;
                             var statusA = CachedStatus(a, i, bandA, la, ia, cache, voidDef);
-                            var lb = new IntVec3(wx - b.Ox, 0, wz - b.Oz);
-                            var ib = b.Map.cellIndices.CellToIndex(lb);
+                            var lb = new IntVec3(lxB, 0, lzB);
+                            var ib = rowB + lxB;
                             var statusB = CachedStatus(b, j, bandB, lb, ib, cache, voidDef);
                             if (overlapStatus != null)
                             {
@@ -562,9 +628,17 @@ namespace RimExodus
                     if (r.AuthMap == null)
                     {
                         var count = r.SizeX * r.SizeZ;
-                        r.AuthMap = new short[count];
-                        r.AuthIndex = new int[count];
-                        for (var k = 0; k < count; k++) { r.AuthMap[k] = -1; r.AuthIndex[k] = -1; }
+                        var b = r.Buffers;
+                        if (b.AuthMap == null || b.AuthMap.Length != count)
+                        {
+                            b.AuthMap = new short[count];
+                            b.AuthIndex = new int[count];
+                        }
+                        var authMap = b.AuthMap;
+                        var authIndex = b.AuthIndex;
+                        for (var k = 0; k < count; k++) { authMap[k] = -1; authIndex[k] = -1; }
+                        r.AuthMap = authMap;
+                        r.AuthIndex = authIndex;
                     }
                     r.AuthMap[c.LocalIndex] = (short)best.MapIndex;
                     r.AuthIndex[c.LocalIndex] = best.LocalIndex;
@@ -629,7 +703,7 @@ namespace RimExodus
               .Append(" peerOverrides=").Append(peerOverrides)
               .Append(" ms=").Append(ms)
               .Append(" ownerFillOff=").Append(SeamSnowOwnerFill.DisabledForDiagnostics ? 1 : 0);
-            if (overlapStatus != null)
+            if (collectFunnel)
             {
                 sb.Append(" overlapW=").Append(overlapW)
                   .Append(" nonVoid=").Append(nonVoidW)
@@ -643,9 +717,13 @@ namespace RimExodus
                   .Append(" exclRoof=").Append(snowTerrW - roofFreeW)
                   .Append(" exclEdifice=").Append(roofFreeW - eligibleW);
             }
-            else
+            else if (logOn)
             {
                 sb.Append(" funnel=skipped(>16 maps)");
+            }
+            else
+            {
+                sb.Append(" funnel=logoff");
             }
             for (var i = 0; i < maps.Count; i++)
             {
@@ -659,7 +737,8 @@ namespace RimExodus
             if (logOn)
             {
                 Diag(line);
-                for (var i = 0; i < skipDetails.Count; i++) Diag(skipDetails[i]);
+                if (skipDetails != null)
+                    for (var i = 0; i < skipDetails.Count; i++) Diag(skipDetails[i]);
                 Log.Message("[RimExodus] world snow field: " + line);
             }
             if (skippedPairs > 0)
@@ -716,7 +795,11 @@ namespace RimExodus
         {
             if (shared.Count == 0 || maps.Count == 0) return 0;
             dirtySections.Clear();
-            var sections = 0;
+            var driver = Find.CameraDriver;
+            var hasView = driver != null;
+            var view = hasView ? driver.CurrentViewRect : default;
+            var focus = Find.CurrentMap;
+            var batch = new List<PendingDirty>();
             foreach (var cell in shared.Values)
             {
                 if (cell == null) continue;
@@ -727,13 +810,119 @@ namespace RimExodus
                     if (c == null || c.MapIndex < 0 || c.MapIndex >= maps.Count) continue;
                     var r = maps[c.MapIndex];
                     if (r.Map == null || r.Map.Disposed) continue;
-                    sections += MarkSectionsAround(r, c.MapIndex, c.LocalX, c.LocalZ);
+                    for (var dz = -1; dz <= 1; dz++)
+                    {
+                        var nz = c.LocalZ + dz;
+                        if (nz < 0 || nz >= r.SizeZ) continue;
+                        for (var dx = -1; dx <= 1; dx++)
+                        {
+                            var nx = c.LocalX + dx;
+                            if (nx < 0 || nx >= r.SizeX) continue;
+                            var key = SectionKey(c.MapIndex, nx, nz);
+                            if (!dirtySections.Add(key)) continue;
+                            var sx = nx / SectionSize;
+                            var sz = nz / SectionSize;
+                            batch.Add(new PendingDirty
+                            {
+                                Map = r.Map,
+                                X = sx,
+                                Z = sz,
+                                Priority = SectionPriority(r.Map, sx, sz, focus, hasView,
+                                    view.minX, view.minZ, view.maxX, view.maxZ)
+                            });
+                        }
+                    }
                 }
             }
             dirtySections.Clear();
-            if (sections > 0) Diag("[dirty] reason=" + reason + " frame=" + Time.frameCount + " tick=" + Tick
-                + " sections=" + sections);
+            var sections = batch.Count;
+            if (sections == 0) return 0;
+            batch.Sort((u, v) =>
+            {
+                var c = u.Priority.CompareTo(v.Priority);
+                if (c != 0) return c;
+                c = u.Map.uniqueID.CompareTo(v.Map.uniqueID);
+                if (c != 0) return c;
+                c = u.X.CompareTo(v.X);
+                return c != 0 ? c : u.Z.CompareTo(v.Z);
+            });
+            for (var i = 0; i < batch.Count; i++)
+            {
+                var p = batch[i];
+                var pk = PendingKey(p.Map, p.X, p.Z);
+                if (!pendingDirtyKeys.Add(pk)) continue;
+                pendingDirty.Add(p);
+            }
+            Diag("[dirty] reason=" + reason + " frame=" + Time.frameCount + " tick=" + Tick
+                + " sections=" + sections + " queued=" + pendingDirty.Count + " budget=" + DirtySectionsPerFrame);
             return sections;
+        }
+
+        private static bool OverlapsSection(int minX, int minZ, int maxX, int maxZ,
+            int vMinX, int vMinZ, int vMaxX, int vMaxZ)
+            => minX <= vMaxX && maxX >= vMinX && minZ <= vMaxZ && maxZ >= vMinZ;
+
+        private static int SectionPriority(Map map, int sx, int sz, Map focus, bool hasView,
+            int viewMinX, int viewMinZ, int viewMaxX, int viewMaxZ)
+        {
+            if (map == null) return 3;
+            var minX = sx * SectionSize;
+            var minZ = sz * SectionSize;
+            var maxX = Math.Min(map.Size.x - 1, minX + SectionSize - 1);
+            var maxZ = Math.Min(map.Size.z - 1, minZ + SectionSize - 1);
+            if (map == focus)
+                return hasView && OverlapsSection(minX, minZ, maxX, maxZ,
+                    viewMinX, viewMinZ, viewMaxX, viewMaxZ) ? 0 : 1;
+            if (hasView && focus != null
+                && SeamlessViewProjection.TryProject(map, Vector3.zero, focus, out var projected))
+            {
+                var ox = Mathf.RoundToInt(projected.x);
+                var oz = Mathf.RoundToInt(projected.z);
+                if (OverlapsSection(minX, minZ, maxX, maxZ,
+                        viewMinX - ox, viewMinZ - oz, viewMaxX - ox, viewMaxZ - oz))
+                    return 2;
+            }
+            return 3;
+        }
+
+        /// <summary>
+        /// Spread queued snow section dirty marks over frames. Visible host/neighbor sections
+        /// are enqueued first, so the current screen becomes correct within the first batches;
+        /// non-visible shared sections drain later (~0.4 s for 329 sections at 12/frame). The
+        /// queue always drains, even while the field is gated off, so opt-out/native-off still
+        /// restore every shared section without one large batch.
+        /// </summary>
+        private static void DrainDirtyQueue()
+        {
+            if (pendingDirtyCursor >= pendingDirty.Count)
+            {
+                if (pendingDirty.Count > 0)
+                {
+                    pendingDirty.Clear();
+                    pendingDirtyKeys.Clear();
+                    pendingDirtyCursor = 0;
+                }
+                return;
+            }
+            var end = Math.Min(pendingDirty.Count, pendingDirtyCursor + DirtySectionsPerFrame);
+            while (pendingDirtyCursor < end)
+            {
+                var p = pendingDirty[pendingDirtyCursor++];
+                pendingDirtyKeys.Remove(PendingKey(p.Map, p.X, p.Z));
+                if (p.Map == null || p.Map.Disposed) continue;
+                MarkDirty(p.Map, new IntVec3(p.X * SectionSize, 0, p.Z * SectionSize));
+            }
+            if (pendingDirtyCursor >= pendingDirty.Count)
+            {
+                pendingDirty.Clear();
+                pendingDirtyKeys.Clear();
+                pendingDirtyCursor = 0;
+            }
+            else if (pendingDirtyCursor > 4096)
+            {
+                pendingDirty.RemoveRange(0, pendingDirtyCursor);
+                pendingDirtyCursor = 0;
+            }
         }
 
         /// <summary>

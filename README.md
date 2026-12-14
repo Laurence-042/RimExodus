@@ -130,11 +130,13 @@ Windows 构建入口使用系统自带的 `powershell.exe`（Windows PowerShell 
 
 - **默认行为**：RimWorld 1.7 且开启“高兼容性原版邻图渲染”（`nativeNeighborRendering=true`）时默认启用两项配合：REF 相位烘焙（邻图 `MatBases.Snow` 顶点烘入 display 偏移并以反向命令矩阵抵消，使雪贴图按同一显示相位采样）与 RE 渲染期世界雪深场（共享 W 格临时读取 authority=最小 uniqueID 的 live 雪深，`SectionLayer_Snow.Regenerate` 完成后立即还原）。仅渲染期临时读取，不改写 `SnowGrid`、存档、地形、屋顶或玩法；旧存档无需迁移。
 - **回退**：关闭“高兼容性原版邻图渲染”设置即完全停用（世界场不建表/不运行，legacy 路径不绘制邻图雪）；或临时在系统临时目录（`%TEMP%`）放置空文件：`rex-no-world-snow` 仅关闭世界雪深场、`rex-no-snow-phase-bake` 仅关闭相位烘焙；删除对应文件即恢复（运行时切换约 2 秒内生效，暂停时也生效）。旧测试文件 `rex-world-snow` / `rex-snow-phase-bake` 已废弃并被忽略。
-- **诊断日志（默认严格关闭，不写任何 `%TEMP%` 文件、不刷 Player.log）**：放置空文件 `rex-world-snow-log` 才输出 `%TEMP%\rex-world-snow.log`（build/funnel/dirty/stats/gate 时间线），放置 `rex-snow-phase-log` 才输出 `%TEMP%\rex-snow-phase.log`（gate/bake/clip/freeze）；不放置时不创建日志文件。
+- **诊断日志（默认严格关闭，不写任何 `%TEMP%` 文件、不刷 Player.log）**：放置空文件 `rex-world-snow-log` 才输出 `%TEMP%\rex-world-snow.log`（build/funnel/dirty/stats/gate 时间线；`[build]` 的资格漏斗分项仅当**建表时**日志门控已开启才采集，默认日志关闭时该行 `funnel=logoff`，建表后才打开日志只回放已保存的基础 build 行、没有漏斗值，也不会为诊断重建 `overlapStatus`；`[dirty]` 为入队语义 `sections=... queued=... budget=12`），放置 `rex-snow-phase-log` 才输出 `%TEMP%\rex-snow-phase.log`（gate/bake/clip/freeze）；不放置时不创建日志文件。
+- **性能实现（不改视觉）**：默认日志关闭时世界场建表不维护诊断用 `overlapStatus`/漏斗字典，并复用每图状态/authority 缓冲与内联格索引；section 标脏按可见优先分帧排空，只改变时序、不改变资格/authority/最终画面；REF `MapShaderState.Freeze` 使用线程级属性字典复用，作为通用 CPU 分配优化，不改变绘制命令属性顺序、材质/着色器或雪面外观。
 - **已知限制**：
   - 世界场的资格（void/水/不可积雪地形/屋顶/满格建筑）只在地图集合变化、门控重开或重读档建表时快照；游戏运行中新增/移除屋顶、建筑或改地形不会立即重算共享资格，可能暂时按旧资格显示。
   - authority 地图的雪深变化只有在它自己的雪 section 重建时才传播并标脏 peer section；离屏/休眠 authority 的更新可能延迟到其再次渲染。
   - 共享域外缘 1 格 halo 仍按各图原值（可能残留 alpha 差）；旧 `SeamSnowOwnerFill`（link 坐标）仅在 1.7 世界场接管共享格时统一为 originΔ，世界场关闭时保持旧基线。
+  - 世界场建表或门控重开后的 section 标脏按可见优先、每帧 12 个分帧排空（约 0.42 秒，66fps）：当前聚焦图视口与可见邻图优先（通常 1–3 帧内标完），但极短窗口内远端非可见 section 可能仍显示旧雪；排空后与一次全量标脏的画面一致。
   - 1.6 不启用本功能（仅保证编译）；第三方改名雪材质与 Endless Horizon 路径不烘相位（EH 按既有规则不裁雪）；`ThingsGeneral`、旧档岩石/屋顶/地形差属于独立既有内容，不在本功能范围。
 
 ### 性能与杂项
