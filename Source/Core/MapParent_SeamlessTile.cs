@@ -80,7 +80,7 @@ namespace RimExodus
         /// </summary>
         public ZoneMapRecord preserveRecord;
 
-        public override string Label => "Seamless Tile Map";
+        public override string Label => "RimExodus_SeamlessTileMap".Translate();
 
         /// <summary>
         /// 世界图状态标记（2026-08 真实形状填充版）：useDynamicDrawer=true（def），动态层每帧调

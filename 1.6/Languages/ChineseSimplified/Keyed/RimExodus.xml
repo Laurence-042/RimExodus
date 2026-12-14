@@ -3,6 +3,9 @@
   <!-- 无缝地块边界禁区：多边形边内侧 N 格禁建，防接缝卡位 exploit。 -->
   <RimExodus_BorderNoBuild>不能在无缝地块边界禁区内建造。</RimExodus_BorderNoBuild>
 
+  <!-- 无缝地块的世界对象名（原本硬编码在 C# 里，DefInjected 改不到）。 -->
+  <RimExodus_SeamlessTileMap>无缝地块</RimExodus_SeamlessTileMap>
+
   <!-- 派系基地贸易商对话（2026-08 Settlement 无缝接入；官方简中 Settlement=派系基地）。 -->
   <RimExodus_TalkToSettlementTrader>与{0}交谈</RimExodus_TalkToSettlementTrader>
   <RimExodus_SettlementTraderBusy>{0}现在无法交谈。</RimExodus_SettlementTraderBusy>
