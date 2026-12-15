@@ -30,6 +30,12 @@ namespace RimExodus
 #if RIMWORLD_1_7
             // Endless Horizon's external drawing keeps the old no-clip semantics.
             if (SeamlessEndlessHorizonCompat.Drawing) return false;
+#endif
+            // The last row/column can be smaller than REF's automatic 17 × 17 threshold.
+            // Lighting sections take priority over snow matching so the upstream lighting-clip
+            // behavior is preserved even if a material name happens to contain "snow".
+            if (drawingLightingSection) return true;
+#if RIMWORLD_1_7
             // Explicitly clip snow layers: semi-transparent snow sections would otherwise be drawn
             // by both maps in the overlap band. The shared seam footprint keeps one side only.
             var material = command.Material;
@@ -40,8 +46,6 @@ namespace RimExodus
                 if (!string.IsNullOrEmpty(name) && name.IndexOf("snow", System.StringComparison.OrdinalIgnoreCase) >= 0) return true;
             }
 #endif
-            // The last row/column can be smaller than REF's automatic 17 × 17 threshold.
-            if (drawingLightingSection) return true;
             return null;
         };
 
@@ -149,17 +153,6 @@ namespace RimExodus
             }
         }
 
-        private static void MarkSeamSnowDirty(Map map)
-        {
-            var drawer = map.mapDrawer;
-            if (drawer == null) return;
-            var band = SeamlessPolygonGeometry.BuildSeamBand(map.Tile.tileId, map.Size.x);
-            foreach (var c in band.Band)
-            {
-                if (!c.InBounds(map)) continue;
-                drawer.MapMeshDirty(c, MapMeshFlagDefOf.Snow, false, false);
-            }
-        }
         private sealed class ViewInfo
         {
             internal Map Map;
@@ -174,13 +167,6 @@ namespace RimExodus
             internal Vector2[] LineB;
             // world-vertex cluster index per polygon vertex (shared by all views at that corner)
             internal int[] VertexCluster;
-            // snow ownership by draw order: the later-drawn map keeps its snow where it has
-            // snow-holding real terrain; earlier maps drop theirs there.
-            internal int DrawOrder;
-            internal Func<Vector3, bool> CellFilter;
-            internal int CellFilterVersion;
-            internal int MaskVersion = int.MinValue;
-            internal readonly Dictionary<IntVec3, bool> MaskCache = new Dictionary<IntVec3, bool>();
         }
 
         private readonly List<ViewInfo> viewInfos = new List<ViewInfo>(16);
@@ -269,14 +255,12 @@ namespace RimExodus
             }
 
             BuildSeamFootprints(host);
-            PrepareSnowOwnership(host);
 
 #if RIMWORLD_1_7
             for (var i = 0; i < visibleViewCount; i++)
             {
                 var info = viewInfos[i];
-                endlessHorizonPlans.Add(CreateView(info.Map, info.Tile, info.Transform, view, info.Applied,
-                    info.CellFilter, info.CellFilterVersion));
+                endlessHorizonPlans.Add(CreateView(info.Map, info.Tile, info.Transform, view, info.Applied));
             }
             // Every EH domain must be derived from the same frozen host-space plan set. Pairwise
             // source offsets are not transitive under the world projection, so independently
@@ -308,55 +292,9 @@ namespace RimExodus
         }
 
         /// <summary>
-        /// 雪层逐格所有权（本轮治本入口）：绘制顺序 + 接缝带归属 + 可积雪实地形。
-        /// owner = 最上层（Find.Maps 索引最大）且该格可积雪的图（<see cref="ServesSnow"/>：接缝带判定非 void、
-        /// holdSnowOrSand、非水）；void/水不占雪权。绘制按本表逐格 keep/drop（REF 的 MapOverlayCellFilter），
-        /// 数据补写（SeamSnowOwnerFill）用同一张表；其他 overlay 仍走 footprint 直线裁剪。
-        /// </summary>
-        private void PrepareSnowOwnership(Map host)
-        {
-            var maskOn = CellMaskEnabled;
-            for (var i = 0; i < visibleViewCount; i++)
-            {
-                var info = viewInfos[i];
-                info.DrawOrder = Find.Maps.IndexOf(info.Map);
-                if (!maskOn)
-                {
-                    // 默认：雪仍按 A2b 共享直线子格裁剪（亮度连续、细线可接受），逐格 mask 只做 dev A/B。
-                    info.CellFilter = null;
-                    info.CellFilterVersion = 0;
-                    continue;
-                }
-                // 每张图错开重建帧（600 帧一次、按绘制序号偏移），避免所有雪网格在同一帧重建造成卡顿。
-                var maskVersion = (host.uniqueID * 397) ^ ((Time.frameCount + info.DrawOrder * 97) / 600);
-                if (info.MaskVersion != maskVersion)
-                {
-                    info.MaskVersion = maskVersion;
-                    info.MaskCache.Clear();
-                }
-                if (info.CellFilter == null) info.CellFilter = pos => KeepSnowCell(info, pos);
-                info.CellFilterVersion = maskVersion;
-            }
-        }
-
-        private static bool? cellMaskOn;
-        /// <summary>逐格遮罩 dev A/B 开关（默认关：逐格整格归属会在两图雪深/地形不同处产生 ~30 luma 台阶）。</summary>
-        private static bool CellMaskEnabled
-        {
-            get
-            {
-                if (cellMaskOn.HasValue) return cellMaskOn.Value;
-                var on = false;
-                try { on = System.IO.File.Exists(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "rex-snow-cell-mask")); }
-                catch { }
-                cellMaskOn = on;
-                return on;
-            }
-        }
-
-        /// <summary>
-        /// 该图的本地格能不能承担雪（owner 资格）：接缝带几何判定非 void + 地形可积雪 + 非水。
+        /// 该图的本地格能不能承担雪（雪权资格）：接缝带几何判定非 void + 地形可积雪 + 非水。
         /// 唯一归属口径：void/水永远不占雪权；接缝带 B 内（含离散边/带外圈）算实地形。
+        /// 供接缝雪层数据补写查邻图雪源；渲染裁剪由 A2b 共享 footprint 完成。
         /// </summary>
         internal static bool ServesSnow(Map map, IntVec3 local)
         {
@@ -366,118 +304,6 @@ namespace RimExodus
             var band = SeamlessPolygonGeometry.BuildSeamBand(map.Tile.tileId, map.Size.x);
             return !SeamlessPolygonGeometry.IsVoidCell(band, map.Tile.tileId, map.Size.x, local);
         }
-
-        private bool KeepSnowCell(ViewInfo self, Vector3 displayPos)
-        {
-            var cell = new IntVec3(Mathf.FloorToInt(displayPos.x), 0, Mathf.FloorToInt(displayPos.z));
-            if (self.MaskCache.TryGetValue(cell, out var keep)) return keep;
-            keep = ServesSnow(self.Map, cell - RoundOffset(self.Offset));
-            if (keep && self.DrawOrder >= 0)
-            {
-                for (var i = 0; i < visibleViewCount; i++)
-                {
-                    var other = viewInfos[i];
-                    if (other == self || other.DrawOrder <= self.DrawOrder) continue;
-                    if (!ServesSnow(other.Map, cell - RoundOffset(other.Offset))) continue;
-                    keep = false;
-                    break;
-                }
-            }
-            self.MaskCache[cell] = keep;
-            return keep;
-        }
-
-        /// <summary>当前帧可见图集合里的 offset/绘制序号（找不到 = 这张图不在可见集合里）。</summary>
-        internal bool TryGetViewInfo(Map map, out Vector2 offset, out int drawOrder)
-        {
-            for (var i = 0; i < visibleViewCount; i++)
-            {
-                if (viewInfos[i].Map != map) continue;
-                offset = viewInfos[i].Offset;
-                drawOrder = viewInfos[i].DrawOrder;
-                return true;
-            }
-            offset = Vector2.zero;
-            drawOrder = -1;
-            return false;
-        }
-
-        /// <summary>该 display 格是不是 map 的雪权格（最上层可积雪实地形；后面的图有雪权就让位）。</summary>
-        internal bool IsSnowOwner(Map map, IntVec3 displayCell)
-        {
-            if (!TryGetViewInfo(map, out var offset, out var order)) return false;
-            if (!ServesSnow(map, displayCell - RoundOffset(offset))) return false;
-            for (var i = 0; i < visibleViewCount; i++)
-            {
-                var other = viewInfos[i];
-                if (other.Map == map || other.DrawOrder <= order) continue;
-                if (ServesSnow(other.Map, displayCell - RoundOffset(other.Offset))) return false;
-            }
-            return true;
-        }
-
-        /// <summary>该图当前帧的 A2b 裁剪多边形（源图本地坐标）与 display offset。</summary>
-        internal bool TryGetFootprint(Map map, out IReadOnlyList<Vector2> footprint, out Vector2 offset)
-        {
-            for (var i = 0; i < visibleViewCount; i++)
-            {
-                if (viewInfos[i].Map != map) continue;
-                footprint = viewInfos[i].Applied;
-                offset = viewInfos[i].Offset;
-                return footprint != null && footprint.Count >= 3;
-            }
-            footprint = null;
-            offset = Vector2.zero;
-            return false;
-        }
-
-        /// <summary>display 点是否落在该图的 A2b footprint 内（雪只在该图这一侧绘制）。</summary>
-        internal bool IsInsideFootprint(Map map, Vector2 displayPoint)
-        {
-            if (!TryGetFootprint(map, out var footprint, out var offset)) return false;
-            return PointInConvex(footprint, displayPoint - offset);
-        }
-
-        private static bool PointInConvex(IReadOnlyList<Vector2> polygon, Vector2 p)
-        {
-            var sign = 0;
-            for (var i = 0; i < polygon.Count; i++)
-            {
-                var a = polygon[i];
-                var b = polygon[(i + 1) % polygon.Count];
-                var cross = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
-                if (Mathf.Abs(cross) < 1e-4f) continue;
-                var s = cross > 0f ? 1 : -1;
-                if (sign == 0) sign = s;
-                else if (sign != s) return false;
-            }
-            return sign != 0;
-        }
-
-        /// <summary>
-        /// 同 display 格上“另一张可见图实际有雪”的逐格雪深（取最上层有雪者）。
-        /// 只给 <see cref="SeamSnowOwnerFill"/> 的临时补写用：owner 该格雪深 0、邻图实雪时抄实际值。
-        /// </summary>
-        internal bool TryFindSnowDepth(IntVec3 displayCell, Map exclude, out float depth)
-        {
-            depth = 0f;
-            var found = false;
-            for (var i = 0; i < visibleViewCount; i++)
-            {
-                var v = viewInfos[i];
-                if (v.Map == exclude || v.Map?.snowGrid == null) continue;
-                var local = displayCell - RoundOffset(v.Offset);
-                if (!ServesSnow(v.Map, local)) continue;
-                var d = v.Map.snowGrid.GetDepth(local);
-                if (d <= 0.02f) continue;
-                depth = d;
-                found = true;
-            }
-            return found;
-        }
-
-        private static IntVec3 RoundOffset(Vector2 offset)
-            => new IntVec3(Mathf.RoundToInt(offset.x), 0, Mathf.RoundToInt(offset.y));
 
         /// <summary>
         /// 接缝共享边：把每对相邻图的裁剪多边形改成**同一条 display 空间共享边**。
@@ -817,12 +643,10 @@ namespace RimExodus
         }
 
         private static MapRenderPlan CreateView(Map map, PlanetTile tile, Matrix4x4 transform, CellRect view,
-            IReadOnlyList<Vector2> footprint, Func<Vector3, bool> cellFilter = null, int cellFilterVersion = 0)
+            IReadOnlyList<Vector2> footprint)
             => new MapRenderPlan(map, transform, view, new MapRenderOptions
             {
                 OverlayFootprint = footprint ?? SeamlessPolygonGeometry.GetCachedPolygonVertices(tile, map.Size.x),
-                OverlayCellFilter = cellFilter,
-                OverlayCellFilterVersion = cellFilterVersion,
                 OverlayClipSelector = SelectOverlayClip
             });
         [HarmonyPatch(typeof(Game), nameof(Game.UpdatePlay))]
