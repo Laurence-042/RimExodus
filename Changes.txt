@@ -16,8 +16,8 @@ well, I guess, maybe, probably... yes? Honestly, creating RimWorld mods is somet
 未发布 / Unreleased
 - 修复开启高兼容性原版邻图渲染时，地图上边和右边可能出现半透明色带的问题。（@jessefjxm 报告，#10）
   Fixed translucent bands along the top and right edges of maps when high-compatibility vanilla neighbor rendering is enabled. (Reported by @jessefjxm, #10.)
-- 修复了开启「高兼容性原版邻图渲染」时，相邻地图接缝两侧的战争迷雾状态不一致造成的山体阶梯状暗带：共享世界格现在默认按统一雾显示（任一覆盖邻图仍认为该处未探索时保持有雾），不会移除已有雾或揭示未探索区域，也不改变探索状态、存档、地形、屋顶或雪层；旧存档直接生效，关闭该渲染设置或在临时目录放置空文件 `rex-no-fog-seam` 可恢复原显示。
-  Fixed the stepped dark band along mountains caused by mismatched fog of war across neighboring maps with “High-compatibility vanilla neighbor rendering” enabled: shared world cells now use one fog display by default (a cell stays fogged if any covering neighbor still considers it unexplored), never removing existing fog or revealing unexplored areas, and not changing exploration, saves, terrain, roofs, or snow; existing saves take effect immediately, and turning that rendering setting off or placing an empty `rex-no-fog-seam` file in the temp folder restores the previous display.
+- 修复了开启「高兼容性原版邻图渲染」时，相邻地图接缝两侧的战争迷雾状态不一致造成的山体阶梯状暗带：共享世界格现在默认按统一雾显示（任一覆盖邻图仍认为该处未探索时保持有雾），不会移除已有雾或揭示未探索区域，也不改变探索状态、存档、地形或屋顶；旧存档直接生效，关闭该渲染设置或在临时目录放置空文件 `rex-no-fog-seam` 可恢复原显示。
+  Fixed the stepped dark band along mountains caused by mismatched fog of war across neighboring maps with “High-compatibility vanilla neighbor rendering” enabled: shared world cells now use one fog display by default (a cell stays fogged if any covering neighbor still considers it unexplored), never removing existing fog or revealing unexplored areas, and not changing exploration, saves, terrain, or roofs; existing saves take effect immediately, and turning that rendering setting off or placing an empty `rex-no-fog-seam` file in the temp folder restores the previous display.
 
 1.1.10（）
 - 使用 Vehicle Framework 时，较长载具跨图会优先走接缝内侧，减少下令后原地停住的情况。（@mafilonzo59 报告）

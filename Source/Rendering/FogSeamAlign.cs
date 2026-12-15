@@ -31,7 +31,7 @@ namespace RimExodus
     ///   default        -> OR   (fogged if ANY covering map is fogged; conservative: never reveals
     ///                            unexplored cells, minimal pixel delta, cross-focus stable)
     ///   rex-fog-authority-or     -> explicit OR
-    ///   rex-fog-authority-minuid -> smallest uniqueID (same rule as snow S(W); can clear fog on
+    ///   rex-fog-authority-minuid -> smallest uniqueID (can clear fog on
     ///                            a higher-uid map where the authority explored it)
     ///   rex-fog-authority-host   -> current focused map (Current.Game.CurrentMap; focus switch
     ///                            marks shared fog sections dirty; dev comparison only)
