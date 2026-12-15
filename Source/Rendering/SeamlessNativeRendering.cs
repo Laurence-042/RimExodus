@@ -28,13 +28,17 @@ namespace RimExodus
         private static readonly System.Func<MapDrawCommand, bool?> SelectOverlayClip = command =>
         {
 #if RIMWORLD_1_7
+            // Endless Horizon's external drawing keeps the old no-clip semantics.
+            if (SeamlessEndlessHorizonCompat.Drawing) return false;
             // Explicitly clip snow layers: semi-transparent snow sections would otherwise be drawn
             // by both maps in the overlap band. The shared seam footprint keeps one side only.
             var material = command.Material;
-            if (material == null) return null;
-            if (ReferenceEquals(material, MatBases.Snow)) return true;
-            var name = material.name;
-            if (!string.IsNullOrEmpty(name) && name.IndexOf("snow", System.StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            if (material != null)
+            {
+                if (ReferenceEquals(material, MatBases.Snow)) return true;
+                var name = material.name;
+                if (!string.IsNullOrEmpty(name) && name.IndexOf("snow", System.StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            }
 #endif
             // The last row/column can be smaller than REF's automatic 17 × 17 threshold.
             if (drawingLightingSection) return true;
