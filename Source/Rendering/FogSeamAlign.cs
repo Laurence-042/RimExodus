@@ -25,7 +25,7 @@ namespace RimExodus
     ///
     /// Persistent Map.fogGrid, exploration state, save data, gameplay, movement, terrain and
     /// roof are never modified (only temporary bits in the same regeneration call, restored
-    /// before returning). No terrain/roof/snow shader, material, phase or snow-depth change.
+    /// before returning). No terrain or roof shader/material change; only temporary fog bits are touched.
     ///
     /// Authority modes (dev A/B via %TEMP% files, read at most once per 120 frames):
     ///   default        -> OR   (fogged if ANY covering map is fogged; conservative: never reveals
@@ -105,8 +105,6 @@ namespace RimExodus
         private static int mainThreadId;
 
         internal static bool Active => SeamlessNativeRendering.Enabled && gateOn && built;
-
-        private static long Key(int wx, int wz) => ((long)wx << 32) ^ (uint)wz;
 
         internal static void Poll()
         {
@@ -236,10 +234,7 @@ namespace RimExodus
             for (var i = 0; i < list.Count; i++)
             {
                 var m = list[i];
-                if (m == null || m.Disposed || m.IsPocketMap || m.fogGrid == null) continue;
-                if (m.Size.x <= 0 || m.Size.z <= 0) continue;
-                if (!SeamlessTileRegistry.GetMapWorldTile(m).Valid) continue;
-                if (MapGenerator.mapBeingGenerated == m || IncrementalMapGenerator.IsGenerating(m)) continue;
+                if (!SeamlessSharedWorld.IsUsableMap(m, true, false, false)) continue;
                 var origin = SeamlessMapData.TileOrigin(m);
                 sb.Append(m.uniqueID).Append('@').Append(m.Size.x).Append('x').Append(m.Size.z).Append(':')
                     .Append(Mathf.RoundToInt(origin.x)).Append(',').Append(Mathf.RoundToInt(origin.y)).Append(';');
@@ -298,14 +293,11 @@ namespace RimExodus
             for (var i = 0; i < all.Count; i++)
             {
                 var m = all[i];
-                if (m == null || m.Disposed || m.IsPocketMap || m.fogGrid == null) continue;
-                if (m.Size.x <= 0 || m.Size.z <= 0) continue;
-                if (!SeamlessTileRegistry.GetMapWorldTile(m).Valid) continue;
-                if (MapGenerator.mapBeingGenerated == m || IncrementalMapGenerator.IsGenerating(m)) continue;
+                if (!SeamlessSharedWorld.IsUsableMap(m, true, false, false)) continue;
                 var origin = SeamlessMapData.TileOrigin(m);
                 var ox = Mathf.RoundToInt(origin.x);
                 var oz = Mathf.RoundToInt(origin.y);
-                if (!seenOrigins.Add(Key(ox, oz)))
+                if (!seenOrigins.Add(SeamlessSharedWorld.Key(ox, oz)))
                     return "duplicate-origin uid" + m.uniqueID + " at " + ox + "," + oz;
                 var sizeX = m.Size.x;
                 var sizeZ = m.Size.z;
@@ -415,22 +407,11 @@ namespace RimExodus
 
         private static bool TryPairLinked(MapRef a, MapRef b)
         {
-            List<NeighborLink> links;
-            try { links = SeamlessMapData.Neighbors(a.Map); }
-            catch { return false; }
-            if (links == null) return false;
-            NeighborLink link = null;
-            for (var i = 0; i < links.Count; i++)
-            {
-                var l = links[i];
-                if (l?.neighbor?.Map == b.Map) { link = l; break; }
-            }
-            if (link == null) return false;
+            if (!SeamlessSharedWorld.TryGetNeighborLink(a.Map, b.Map, out var link)) return false;
             var dx = b.Ox - a.Ox;
             var dz = b.Oz - a.Oz;
-            if (Math.Abs(dx - link.offset.x) > 6 || Math.Abs(dz - link.offset.z) > 6) return false;
-            if (SeamlessViewProjection.TryProject(b.Map, Vector3.zero, a.Map, out var projected)
-                && (Mathf.Abs(projected.x - dx) > 0.51f || Mathf.Abs(projected.z - dz) > 0.51f)) return false;
+            if (!SeamlessSharedWorld.WithinLinkTolerance(link, dx, dz)) return false;
+            if (!SeamlessSharedWorld.MatchesProjection(b.Map, a.Map, dx, dz)) return false;
             return true;
         }
 
@@ -515,7 +496,7 @@ namespace RimExodus
             if ((uint)cell.x >= (uint)r.SizeX || (uint)cell.z >= (uint)r.SizeZ) return;
             var idx = cell.z * r.SizeX + cell.x;
             if (r.Shared[idx] == 0) return;
-            var key = Key(cell.x + r.Ox, cell.z + r.Oz);
+            var key = SeamlessSharedWorld.Key(cell.x + r.Ox, cell.z + r.Oz);
             if (pendingWorldKeys.Add(key)) pendingWorld.Add(key);
         }
 

@@ -31,7 +31,6 @@ well, I guess, maybe, probably... yes? Honestly, creating RimWorld mods is somet
   Seamless tile maps now use a localized key for their world object label, so Simplified Chinese shows 无缝地块 instead of a hardcoded English name.
 
 
-
 1.1.9
 - 原版邻图渲染的帧宿主与物理相机协调已迁入 RimExodus Framework；RimExodus 只提交可见地图计划，跨缝焦点切换的画面行为不变。
   Native neighbor-render frame host and physical-camera coordination now lives in RimExodus Framework. RimExodus only supplies visible-map plans, preserving the existing seam-focus behavior without a consumer-owned camera patch.
