@@ -247,6 +247,14 @@ namespace RimExodus
                 var comp = SeamlessNativeRendering.Instance;
                 if (comp == null) return;
                 var host = Find.CurrentMap;
+#if RIMWORLD_1_7
+                // Native neighbor rendering updates every visible map under its own MapRenderScope,
+                // but maps outside the current plan set (e.g. hidden neighbors regenerating after
+                // snowfall) would otherwise see the live focus map as "host" and derive a different
+                // live fill set / owner. Always use the regenerating map itself as the live host so
+                // old fill/owner (and therefore snow vertex alpha) is focus-independent.
+                if (SeamlessNativeRendering.Enabled && map != null) host = map;
+#endif
                 if (host == null) return;
                 ref var grid = ref DepthRef(map.snowGrid);
                 if (!grid.IsCreated) return;

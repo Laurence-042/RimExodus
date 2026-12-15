@@ -58,12 +58,33 @@ namespace RimExodus
         private static SeamlessNativeRendering current;
         internal static SeamlessNativeRendering Instance => current;
 
+#if RIMWORLD_1_7
+        // World-stable snow texture phase: object-space UV is anchored to the fixed world origin
+        // (0,0), i.e. the root/native map's local coordinate frame. REF bakes this offset into every
+        // snow command (host AND neighbors) and cancels it with the command matrix, so world display
+        // positions stay unchanged while the Snow shader samples W.xz everywhere instead of the
+        // current host's local frame. Since the anchor never reads CurrentMap, switching focus no
+        // longer translates the snow phase; each map's baked mesh cache key is also focus-invariant.
+        private static readonly Vector3 SnowPhaseWorldOrigin = Vector3.zero;
+        private static readonly Func<Map, Vector3> SnowPhaseOffsetProvider = SnowPhaseOffsetFor;
+
+        private static Vector3 SnowPhaseOffsetFor(Map map)
+        {
+            if (map == null || map.Disposed) return Vector3.zero;
+            var origin = SeamlessMapData.TileOrigin(map);
+            return new Vector3(
+                Mathf.RoundToInt(origin.x) - SnowPhaseWorldOrigin.x, 0f,
+                Mathf.RoundToInt(origin.y) - SnowPhaseWorldOrigin.z);
+        }
+#endif
+
         public SeamlessNativeRendering(Game game) { current = this; }
 
         private void PrepareFrame()
         {
 #if RIMWORLD_1_7
             separatedSkyMaps.Clear();
+            SnowPhaseAnchor.OffsetProvider = Enabled ? SnowPhaseOffsetProvider : null;
 #endif
             var rendering = MapRuntime.Current.Rendering;
             if (!registered)
@@ -108,12 +129,6 @@ namespace RimExodus
             snowLayersRefreshed = true;
             try
             {
-                try
-                {
-                    Log.Message("[RimExodus] snow refresh: maps=" + Find.Maps.Count
-                                + " neighbors=" + (SeamlessTileGraph.GetAllNeighbors(host)?.Count ?? -1));
-                }
-                catch { }
                 SeamSnowOwnerFill.MarkRegionSnowDirty(host);
                 var neighbors = SeamlessTileGraph.GetAllNeighbors(host);
                 if (neighbors != null)
@@ -564,14 +579,9 @@ namespace RimExodus
                 info.Pending.AddRange(info.Original);
             }
             ApplyFootprints();
-            if (adjusted != lastAdjusted || rejected != lastRejected || pairs != lastPairs)
-            {
-                lastAdjusted = adjusted;
-                lastRejected = rejected;
-                lastPairs = pairs;
-                Log.Message("[RimExodus] seam footprint: views=" + visibleViewCount + " geo=" + viewInfoCount
-                            + " pairs=" + pairs + " edges=" + adjusted + " rejected=" + rejected + " host=" + host.uniqueID);
-            }
+            lastAdjusted = adjusted;
+            lastRejected = rejected;
+            lastPairs = pairs;
         }
 
         /// <summary>
