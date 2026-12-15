@@ -273,8 +273,6 @@ namespace RimExodus
             lastBuildLine = null;
         }
 
-        private static long Key(int wx, int wz) => ((long)wx << 32) ^ (uint)wz;
-
         private static long PendingKey(Map map, int sx, int sz)
             => ((long)(uint)map.uniqueID << 32) ^ ((long)(sx & 0xFFFF) << 16) ^ (long)(sz & 0xFFFF);
 
@@ -311,13 +309,10 @@ namespace RimExodus
             for (var i = 0; i < list.Count; i++)
             {
                 var m = list[i];
-                if (m == null || m.Disposed || m.IsPocketMap || m.snowGrid == null || m.terrainGrid == null
-                    || m.Size.x <= 0 || m.Size.z <= 0 || m.Size.x != m.Size.z) continue;
-                if (!SeamlessTileRegistry.GetMapWorldTile(m).Valid) continue;
                 // Generating maps are not part of S(W) until generation finishes; excluding them
                 // from the signature avoids a pointless rebuild when they first appear, then one
                 // rebuild when they become complete.
-                if (MapGenerator.mapBeingGenerated == m || IncrementalMapGenerator.IsGenerating(m)) continue;
+                if (!SeamlessSharedWorld.IsUsableMap(m, false, true, true)) continue;
                 var origin = SeamlessMapData.TileOrigin(m);
                 sb.Append(m.uniqueID).Append('@').Append(m.Size.x).Append('x').Append(m.Size.z).Append(':')
                     .Append(Mathf.RoundToInt(origin.x)).Append(',').Append(Mathf.RoundToInt(origin.y)).Append(';');
@@ -357,20 +352,6 @@ namespace RimExodus
             MarkSharedDirty("build");
         }
 
-        private static bool HasLink(Map from, Map to)
-        {
-            List<NeighborLink> links;
-            try { links = SeamlessMapData.Neighbors(from); }
-            catch { return false; }
-            if (links == null) return false;
-            for (var i = 0; i < links.Count; i++)
-            {
-                var link = links[i];
-                if (link?.neighbor?.Map == to) return true;
-            }
-            return false;
-        }
-
         /// <summary>
         /// Validate every direct neighbor link between included maps (raw tables, including dormant
         /// maps). The renderer uses originDelta only while |originDelta - link.offset| <= 6 on both
@@ -388,22 +369,23 @@ namespace RimExodus
                 if (links == null) continue;
                 for (var k = 0; k < links.Count; k++)
                 {
-                    var link = links[k];
-                    if (link == null) continue;
-                    var neighborMap = link.neighbor?.Map;
+                    var rawLink = links[k];
+                    if (rawLink == null) continue;
+                    var neighborMap = rawLink.neighbor?.Map;
                     if (neighborMap == null || neighborMap.Disposed) continue;
                     if (!byMap.TryGetValue(neighborMap, out var nr)) continue;
+                    if (!SeamlessSharedWorld.TryGetNeighborLink(r.Map, neighborMap, out var link)) continue;
                     var dx = nr.Ox - r.Ox;
                     var dz = nr.Oz - r.Oz;
-                    if (Math.Abs(dx - link.offset.x) > 6 || Math.Abs(dz - link.offset.z) > 6)
+                    if (!SeamlessSharedWorld.WithinLinkTolerance(link, dx, dz))
                     {
                         bad = "warn:coordinate-fallback uid" + r.Uid + "->uid" + nr.Uid
                             + " link=(" + link.offset.x + "," + link.offset.z + ") originDelta=(" + dx + "," + dz + ")";
                         return false;
                     }
-                    if (SeamlessViewProjection.TryProject(neighborMap, Vector3.zero, r.Map, out var projected)
-                        && (Mathf.Abs(projected.x - dx) > 0.51f || Mathf.Abs(projected.z - dz) > 0.51f))
+                    if (!SeamlessSharedWorld.MatchesProjection(neighborMap, r.Map, dx, dz))
                     {
+                        SeamlessViewProjection.TryProject(neighborMap, Vector3.zero, r.Map, out var projected);
                         bad = "warn:coordinate-mismatch uid" + r.Uid + "->uid" + nr.Uid
                             + " projected=(" + projected.x.ToString("0.#", CultureInfo.InvariantCulture) + ","
                             + projected.z.ToString("0.#", CultureInfo.InvariantCulture) + ") originDelta=(" + dx + "," + dz + ")";
@@ -493,14 +475,11 @@ namespace RimExodus
             for (var i = 0; i < all.Count; i++)
             {
                 var m = all[i];
-                if (m == null || m.Disposed || m.IsPocketMap || m.snowGrid == null || m.terrainGrid == null) continue;
-                if (m.Size.x <= 0 || m.Size.z <= 0 || m.Size.x != m.Size.z) continue;
-                if (!SeamlessTileRegistry.GetMapWorldTile(m).Valid) continue;
-                if (MapGenerator.mapBeingGenerated == m || IncrementalMapGenerator.IsGenerating(m)) continue;
+                if (!SeamlessSharedWorld.IsUsableMap(m, false, true, true)) continue;
                 var origin = SeamlessMapData.TileOrigin(m);
                 var ox = Mathf.RoundToInt(origin.x);
                 var oz = Mathf.RoundToInt(origin.y);
-                if (!seenOrigins.Add(Key(ox, oz)))
+                if (!seenOrigins.Add(SeamlessSharedWorld.Key(ox, oz)))
                     return "warn:duplicate-origin uid" + m.uniqueID + " at " + ox + "," + oz;
                 var depth = DepthRef(m.snowGrid);
                 if (!depth.IsCreated) continue;
@@ -554,7 +533,8 @@ namespace RimExodus
                     if (x0 > x1 || z0 > z1) continue;
                     // Build pairs by world-square overlap; only verified direct-neighbor pairs can
                     // contribute shared cells. Unverified overlapping pairs are skipped and logged.
-                    if (!HasLink(a.Map, b.Map) && !HasLink(b.Map, a.Map))
+                    if (!SeamlessSharedWorld.TryGetNeighborLink(a.Map, b.Map, out _)
+                        && !SeamlessSharedWorld.TryGetNeighborLink(b.Map, a.Map, out _))
                     {
                         skippedPairs++;
                         if (skipDetails != null)
@@ -584,12 +564,12 @@ namespace RimExodus
                             var statusB = CachedStatus(b, j, bandB, lb, ib, cache, voidDef);
                             if (overlapStatus != null)
                             {
-                                var key0 = Key(wx, wz);
+                                var key0 = SeamlessSharedWorld.Key(wx, wz);
                                 PackStatus(overlapStatus, key0, i, statusA);
                                 PackStatus(overlapStatus, key0, j, statusB);
                             }
                             if (statusA != 6 || statusB != 6) continue;
-                            var key = Key(wx, wz);
+                            var key = SeamlessSharedWorld.Key(wx, wz);
                             if (!shared.TryGetValue(key, out var cell))
                             {
                                 cell = new SharedCell();
@@ -967,7 +947,7 @@ namespace RimExodus
                         if (authIdx != idx) continue;
                         var wx = x + self.Ox;
                         var wz = z + self.Oz;
-                        if (!shared.TryGetValue(Key(wx, wz), out var cell)) continue;
+                        if (!shared.TryGetValue(SeamlessSharedWorld.Key(wx, wz), out var cell)) continue;
                         var depth = grid[idx];
                         if (cell.LastAuthorityDepth == depth) continue;
                         cell.LastAuthorityDepth = depth;
