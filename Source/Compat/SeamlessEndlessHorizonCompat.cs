@@ -44,6 +44,7 @@ namespace RimExodus
         private static bool ready;
 
         internal static bool Drawing => drawing;
+        internal static bool Ready => ready;
 
         /// <summary>
         /// Enters the public-API region before the map submits its lighting sections. When true,
