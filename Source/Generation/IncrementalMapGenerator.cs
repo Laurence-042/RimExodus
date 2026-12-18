@@ -207,6 +207,8 @@ namespace RimExodus
                     // mapParent.Tile 是真实 PlanetTile，newMap.TileInfo 自动读 Find.WorldGrid[parent.Tile]
                     // （含真实 biome/hillness/mutators/rivers），原生 Coast/River/Delta 等 TileMutator 自然生效。
                     newMap.ConstructComponents();
+                    // 稳定全局原点必须在任何 genStep（尤其 392 接缝混合）之前写入 parent/组件。
+                    SeamlessMapOrigin.ApplyGeneratedMapOrigin(newMap, newMap.Size.x);
                     foreach (var mutator in newMap.TileInfo.Mutators)
                     {
                         mutator.Worker?.Init(newMap);

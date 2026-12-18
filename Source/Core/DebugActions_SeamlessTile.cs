@@ -246,8 +246,9 @@ namespace RimExodus
                     Log.Message($"[RimExodus][mesh-probe] neighbor tile={nb.worldTile}: mapDrawer.sections == null");
                     continue;
                 }
-                var neighborView = hostViewRect.MovedBy(-nb.offset).ClipInsideMap(nb.map);
-                Log.Message($"[RimExodus][mesh-probe] === neighbor tile={nb.worldTile} map={nb.map.uniqueID} offset={nb.offset} neighborView={neighborView} ===");
+                if (!SeamlessViewProjection.TryProject(nb.map, IntVec3.Zero, map, out var viewOffset)) continue;
+                var neighborView = hostViewRect.MovedBy(-viewOffset).ClipInsideMap(nb.map);
+                Log.Message($"[RimExodus][mesh-probe] === neighbor tile={nb.worldTile} map={nb.map.uniqueID} offset={viewOffset} neighborView={neighborView} ===");
 
                 foreach (var t in nb.map.listerThings.AllThings)
                 {

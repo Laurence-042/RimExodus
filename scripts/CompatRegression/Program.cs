@@ -643,6 +643,9 @@ public static class Audit
             var surfaceMap = MakeMap(new PlanetTile(1, surface), Allocate<RimExodus.MapParent_SeamlessTile>());
             var source = MakeMap(new PlanetTile(0, seabed), Allocate<MapParent>());
             var target = MakeMap(new PlanetTile(1, seabed), Allocate<MapParent>());
+            surfaceMap.uniqueID = 400;
+            source.uniqueID = 401;
+            target.uniqueID = 402;
             Set(game, "maps", new List<Map> { surfaceMap, source, target });
             var provider = new RegressionLayerProvider();
             check(RimExodus.SeamlessMapProviders.Register(layerDef, provider), "custom layer can register");
@@ -684,6 +687,243 @@ public static class Audit
             provider.Offset = new IntVec3(100, 0, 0);
             check(!edges(source.Tile, 32)[1].Destination.Valid && !edges(target.Tile, 32)[3].Destination.Valid
                 && !(bool)tryOffset.Invoke(null, connection)!, "a misaligned reciprocal edge is closed at both ends and cannot link");
+
+            provider.Offset = new IntVec3(24, 0, 0);
+            var tryIdealOffset = topology.GetMethod("TryIdealOffset", statics)!;
+            var idealArgs = new object[] { source.Tile, 32, target.Tile, 32, Vector2.zero };
+            var aliasArgs = new object[] { source.Tile, 32, target.Tile, 32, Vector2.zero };
+            check((bool)tryIdealOffset.Invoke(null, idealArgs)!
+                && (Vector2)idealArgs[4] == new Vector2(provider.Offset.x, provider.Offset.z)
+                && (bool)topology.GetMethod("TryOffsetUnrounded", statics)!.Invoke(null, aliasArgs)!
+                && (Vector2)aliasArgs[4] == new Vector2(provider.Offset.x, provider.Offset.z),
+                "ideal edge offset helper returns unrounded value and honors explicit provider offset");
+
+            var mapDataType = assembly.GetType("RimExodus.SeamlessMapData", true)!;
+            var tileOriginMethod = mapDataType.GetMethod("TileOrigin", statics)!;
+            var rawOriginMethod = mapDataType.GetMethod("RawTileOrigin", statics)!;
+            var setOriginMethod = mapDataType.GetMethod("SetTileOrigin", statics)!;
+            Vector2 TileOriginOf(Map m) => (Vector2)tileOriginMethod.Invoke(null, new object[] { m })!;
+            Vector2 RawOriginOf(Map m) => (Vector2)rawOriginMethod.Invoke(null, new object[] { m })!;
+            bool SetOriginOf(Map m, Vector2 o) => (bool)setOriginMethod.Invoke(null, new object[] { m, o })!;
+
+            var originType = assembly.GetType("RimExodus.SeamlessMapOrigin", true)!;
+            var fitOrigin = originType.GetMethod("FitIntegerOrigin", statics)!;
+            Vector2 Fit(Vector2[] values) => (Vector2)fitOrigin.Invoke(null, new object[] { new List<Vector2>(values) })!;
+            check(Fit(Array.Empty<Vector2>()) == Vector2.zero, "origin fit of no constraints returns (0,0)");
+            var fitExpected = new Vector2(10f, 4f);
+            check(Fit(new[] { new Vector2(10.2f, 3.7f), new Vector2(10.8f, 4.4f) }) == fitExpected
+                && Fit(new[] { new Vector2(10.8f, 4.4f), new Vector2(10.2f, 3.7f) }) == fitExpected,
+                "integer origin fit minimizes L-infinity deviation and is order independent");
+            var skewed = new List<Vector2>();
+            for (var i = 0; i < 10; i++) skewed.Add(Vector2.zero);
+            skewed.Add(new Vector2(10f, 0f));
+            check(Fit(skewed.ToArray()) == new Vector2(5f, 0f),
+                "integer origin fit searches range center, not only the constraint average");
+
+            // Stable origin storage: tile parent field and native parent component field.
+            var storageParent = Allocate<RimExodus.MapParent_SeamlessTile>();
+            Set(storageParent, "neighbors", new List<RimExodus.NeighborLink>());
+            var storageMap = MakeMap(new PlanetTile(3, seabed), storageParent);
+            storageMap.uniqueID = 404;
+            var nativeParent = Allocate<MapParent>();
+            var nativeMap = MakeMap(new PlanetTile(4, seabed), nativeParent);
+            nativeMap.uniqueID = 405;
+            var nativeManager = nativeMap.GetComponent<RimExodus.SeamlessTileManager>();
+            check(nativeManager.tileOrigin == Vector2.zero
+                && TileOriginOf(nativeMap) == Vector2.zero && RawOriginOf(nativeMap) == Vector2.zero,
+                "native parent map origin defaults to (0,0)");
+            check(SetOriginOf(nativeMap, new Vector2(5f, -7f))
+                && nativeManager.tileOrigin == new Vector2(5f, -7f)
+                && TileOriginOf(nativeMap) == new Vector2(5f, -7f) && RawOriginOf(nativeMap) == new Vector2(5f, -7f),
+                "native parent origin persisted in SeamlessTileManager and TileOrigin==RawTileOrigin");
+            check(SetOriginOf(storageMap, new Vector2(11f, -7f))
+                && storageParent.tileOrigin == new Vector2(11f, -7f)
+                && TileOriginOf(storageMap) == new Vector2(11f, -7f) && RawOriginOf(storageMap) == new Vector2(11f, -7f),
+                "tile parent origin persisted in MapParent_SeamlessTile and TileOrigin==RawTileOrigin");
+
+            var savedMaps = (List<Map>)AccessTools.Field(typeof(Game), "maps")!.GetValue(game)!;
+            var computeOrigin = originType.GetMethod("ComputeNewMapOrigin", statics)!;
+            Vector2 ComputeOrigin(Map[] mapsList, PlanetTile tile, int size, Map exclude)
+            {
+                Set(game, "maps", new List<Map>(mapsList));
+                return (Vector2)computeOrigin.Invoke(null, new object[] { tile, size, exclude! })!;
+            }
+            check(SetOriginOf(source, new Vector2(100f, -3f)), "source map stable origin writable");
+            check(ComputeOrigin(new[] { source }, target.Tile, 32, null) == new Vector2(124f, -3f),
+                "new map origin fits existing neighbor origin + unrounded ideal offset (no pairwise accumulation)");
+            check(ComputeOrigin(Array.Empty<Map>(), target.Tile, 32, null) == Vector2.zero,
+                "new map origin with no existing neighbors is (0,0)");
+
+            var registerPending = originType.GetMethod("RegisterPending", statics)!;
+            var applyOrigin = originType.GetMethod("ApplyGeneratedMapOrigin", statics)!;
+            // Native parent: generated PRNG/POI map gets fitted origin before genSteps.
+            var nativePoiParent = Allocate<MapParent>();
+            var nativePoi = MakeMap(new PlanetTile(1, seabed), nativePoiParent);
+            nativePoi.uniqueID = 406;
+            Set(game, "maps", new List<Map> { source, nativePoi });
+            applyOrigin.Invoke(null, new object[] { nativePoi, 32 });
+            var nativePoiManager = nativePoi.GetComponent<RimExodus.SeamlessTileManager>();
+            check(nativePoiManager.tileOrigin == new Vector2(124f, -3f)
+                && TileOriginOf(nativePoi) == new Vector2(124f, -3f),
+                "ApplyGeneratedMapOrigin fits and writes native parent map origin before genSteps");
+            // Pending origin registered before native POI GetOrGenerateMap is consumed.
+            var pendingParent = Allocate<MapParent>();
+            var pendingMap = MakeMap(new PlanetTile(1, seabed), pendingParent);
+            pendingMap.uniqueID = 407;
+            Set(game, "maps", new List<Map> { source, pendingMap });
+            registerPending.Invoke(null, new object[] { pendingMap.Tile, new Vector2(77f, 88f) });
+            applyOrigin.Invoke(null, new object[] { pendingMap, 32 });
+            check(pendingMap.GetComponent<RimExodus.SeamlessTileManager>().tileOrigin == new Vector2(77f, 88f),
+                "pre-registered pending origin is written to native parent component before genSteps");
+
+            // Neighbor link offsets = stable origin difference in both directions, ignoring passed pairwise arg.
+            SetOriginOf(source, new Vector2(100f, -3f));
+            SetOriginOf(target, new Vector2(124f, -3f));
+            Set(game, "maps", new List<Map> { source, target });
+            source.GetComponent<RimExodus.SeamlessTileManager>().neighbors.Clear();
+            target.GetComponent<RimExodus.SeamlessTileManager>().neighbors.Clear();
+            var registryType = assembly.GetType("RimExodus.SeamlessNeighborRegistry", true)!;
+            registryType.GetMethod("RegisterNeighborBidirectional", statics)!.Invoke(null, new object[]
+            {
+                source, target.Parent, source.Tile, target.Tile, new IntVec3(999, 0, 999)
+            });
+            check(RimExodus.SeamlessTileGraph.TryGetNeighborLink(source, target, out var s2t)
+                && s2t.offset == new IntVec3(24, 0, 0)
+                && RimExodus.SeamlessTileGraph.TryGetNeighborLink(target, source, out var t2s)
+                && t2s.offset == new IntVec3(-24, 0, 0),
+                "RegisterNeighborBidirectional writes stable origin difference both ways (ignores pairwise arg)");
+            source.GetComponent<RimExodus.SeamlessTileManager>().neighbors.Clear();
+            target.GetComponent<RimExodus.SeamlessTileManager>().neighbors.Clear();
+            typeof(RimExodus.SeamlessTileManager).GetMethod("EnsureNeighborRegistered", statics)!
+                .Invoke(null, new object[] { source, source.Tile, target, target.Tile });
+            check(RimExodus.SeamlessTileGraph.TryGetNeighborLink(source, target, out var e2t)
+                && e2t.offset == new IntVec3(24, 0, 0)
+                && RimExodus.SeamlessTileGraph.TryGetNeighborLink(target, source, out var et2)
+                && et2.offset == new IntVec3(-24, 0, 0),
+                "EnsureNeighborRegistered path also writes stable origin difference links");
+
+            // View projection: same map 0, direct neighbor reciprocal, non-neighbor false, dormant source false.
+            var local = new IntVec3(5, 0, 7);
+            check(RimExodus.SeamlessViewProjection.TryProject(source, local, source, out var sameProjected)
+                && sameProjected == local,
+                "TryProject same map is identity with zero offset");
+            check(RimExodus.SeamlessViewProjection.TryProject(source, Vector3.zero, target, out var s2tVec)
+                && s2tVec == new Vector3(-24f, 0f, 0f)
+                && RimExodus.SeamlessViewProjection.TryProject(target, Vector3.zero, source, out var t2sVec)
+                && t2sVec == new Vector3(24f, 0f, 0f)
+                && RimExodus.SeamlessViewProjection.TryProject(source, local, target, out var s2tCell)
+                && s2tCell == local - new IntVec3(24, 0, 0)
+                && RimExodus.SeamlessViewProjection.TryProject(target, s2tCell, source, out var roundTripCell)
+                && roundTripCell == local,
+                "TryProject direct neighbor uses round(O(source)-O(destination)) and is reciprocal");
+            var farParent = Allocate<MapParent>();
+            var farMap = MakeMap(new PlanetTile(2, seabed), farParent);
+            farMap.uniqueID = 408;
+            Set(game, "maps", new List<Map> { source, target, farMap });
+            check(!RimExodus.SeamlessViewProjection.TryProject(source, Vector3.zero, farMap, out _)
+                && !RimExodus.SeamlessViewProjection.TryProject(farMap, Vector3.zero, source, out _)
+                && !RimExodus.SeamlessCombatCoords.TryGetCombatLink(source, farMap, out _),
+                "non-neighbor TryProject/combat link rejected");
+            var dormancyType = assembly.GetType("RimExodus.SeamlessDormancyManager", true)!;
+            var dormantSet = (HashSet<Map>)dormancyType.GetField("dormantMaps", statics)!.GetValue(null)!;
+            dormantSet.Add(target);
+            try
+            {
+                check(!RimExodus.SeamlessViewProjection.TryProject(target, Vector3.zero, source, out _),
+                    "dormant source TryProject rejected");
+            }
+            finally { dormantSet.Remove(target); }
+
+            // A->B->C transitivity on a direct-neighbor triangle with fixed integer origins.
+            var chainParentA = Allocate<MapParent>();
+            var chainParentB = Allocate<MapParent>();
+            var chainParentC = Allocate<MapParent>();
+            var chainA = MakeMap(new PlanetTile(5, seabed), chainParentA);
+            var chainB = MakeMap(new PlanetTile(6, seabed), chainParentB);
+            var chainC = MakeMap(new PlanetTile(7, seabed), chainParentC);
+            chainA.uniqueID = 410;
+            chainB.uniqueID = 411;
+            chainC.uniqueID = 412;
+            SetOriginOf(chainA, new Vector2(10f, 20f));
+            SetOriginOf(chainB, new Vector2(40f, 25f));
+            SetOriginOf(chainC, new Vector2(65f, 40f));
+            var managerA = chainA.GetComponent<RimExodus.SeamlessTileManager>();
+            var managerB = chainB.GetComponent<RimExodus.SeamlessTileManager>();
+            var managerC = chainC.GetComponent<RimExodus.SeamlessTileManager>();
+            IntVec3 OffsetTo(Map neighbor, Map my)
+            {
+                var no = TileOriginOf(neighbor);
+                var mo = TileOriginOf(my);
+                return new IntVec3(Mathf.RoundToInt(no.x - mo.x), 0, Mathf.RoundToInt(no.y - mo.y));
+            }
+            managerA.SetNeighbor(chainB.Tile.tileId, chainParentB, OffsetTo(chainB, chainA));
+            managerB.SetNeighbor(chainA.Tile.tileId, chainParentA, OffsetTo(chainA, chainB));
+            managerB.SetNeighbor(chainC.Tile.tileId, chainParentC, OffsetTo(chainC, chainB));
+            managerC.SetNeighbor(chainB.Tile.tileId, chainParentB, OffsetTo(chainB, chainC));
+            managerA.SetNeighbor(chainC.Tile.tileId, chainParentC, OffsetTo(chainC, chainA));
+            managerC.SetNeighbor(chainA.Tile.tileId, chainParentA, OffsetTo(chainA, chainC));
+            Set(game, "maps", new List<Map> { chainA, chainB, chainC });
+            IntVec3 ac = default;
+            check(RimExodus.SeamlessViewProjection.TryProject(chainA, local, chainB, out var ab)
+                && ab == local - new IntVec3(30, 0, 5)
+                && RimExodus.SeamlessViewProjection.TryProject(chainB, local, chainC, out var bc)
+                && bc == local - new IntVec3(25, 0, 15)
+                && RimExodus.SeamlessViewProjection.TryProject(chainA, local, chainC, out ac)
+                && ac == local - new IntVec3(55, 0, 20)
+                && RimExodus.SeamlessViewProjection.TryProject(chainA, local, chainB, out var step1)
+                && RimExodus.SeamlessViewProjection.TryProject(chainB, step1, chainC, out var step2)
+                && step2 == ac,
+                "TryProject triangle is reciprocal and exact transitive A->B->C");
+            // Origin stability and view frame do not depend on Find.Maps order/membership.
+            var placementType = assembly.GetType("RimExodus.SeamlessMapPlacement", true)!;
+            var originMethod = placementType.GetMethod("Origin", statics)!;
+            var tryOriginMethod = placementType.GetMethod("TryGetOrigin", statics)!;
+            var versionProp = placementType.GetProperty("Version", statics)!;
+            Vector2 PlacementOf(Map m) => (Vector2)originMethod.Invoke(null, new object[] { m })!;
+            bool TryPlacementOf(Map m, out Vector2 value)
+            {
+                var args = new object[] { m, null };
+                var ok = (bool)tryOriginMethod.Invoke(null, args)!;
+                value = ok ? (Vector2)args[1] : Vector2.zero;
+                return ok;
+            }
+            int PlacementVersion() => (int)versionProp.GetValue(null)!;
+            Set(game, "maps", new List<Map> { chainC, chainA, chainB });
+            check(TryPlacementOf(chainA, out var oa) && oa == new Vector2(10f, 20f)
+                && TryPlacementOf(chainB, out var ob) && ob == new Vector2(40f, 25f)
+                && TryPlacementOf(chainC, out var oc) && oc == new Vector2(65f, 40f)
+                && PlacementOf(chainA) == oa && PlacementOf(chainB) == ob && PlacementOf(chainC) == oc,
+                "stable origin lookup is independent of Find.Maps order");
+            check(RimExodus.SeamlessViewProjection.TryProject(chainA, local, chainC, out var acReordered)
+                && acReordered == ac,
+                "TryProject is unchanged when Find.Maps order changes");
+            Set(game, "maps", new List<Map> { chainB, chainC });
+            check(TryPlacementOf(chainA, out var oaWithoutLoaded)
+                && oaWithoutLoaded == new Vector2(10f, 20f),
+                "stable origin does not depend on the map being present in Find.Maps");
+            Set(game, "maps", new List<Map> { chainA, chainB, chainC });
+            var ensureFresh = placementType.GetMethod("EnsureFresh", statics)!;
+            ensureFresh.Invoke(null, null);
+            var versionStable = PlacementVersion();
+            var fastOk = true;
+            for (var i = 0; i < 1000; i++)
+            {
+                if (!RimExodus.SeamlessViewProjection.TryProject(chainA, IntVec3.Zero, chainC, out var fastOffset)
+                    || fastOffset != new IntVec3(-55, 0, -20)) { fastOk = false; break; }
+            }
+            ensureFresh.Invoke(null, null);
+            check(fastOk && PlacementVersion() == versionStable,
+                "TryProject reads stable origins directly (1000 calls, no version/signature scans)");
+            var vBeforeOrigin = PlacementVersion();
+            SetOriginOf(chainC, new Vector2(65f, 40f));
+            check(PlacementVersion() != vBeforeOrigin,
+                "origin write bumps placement version for per-map cache invalidation");
+            check(TryPlacementOf(farMap, out var farOrigin)
+                && TileOriginOf(nativeMap) == new Vector2(5f, -7f),
+                "native parent and tile parent origins remain stable across map list churn");
+            Console.WriteLine("[placement] stable origins + fitted origin + link/offset tests passed; version=" + PlacementVersion());
+            Set(game, "maps", savedMaps);
+            placementType.GetMethod("Invalidate", statics)!.Invoke(null, null);
             if (checkHorizon || checkHexMap != null)
             {
                 provider.Offset = new IntVec3(24, 0, 0);

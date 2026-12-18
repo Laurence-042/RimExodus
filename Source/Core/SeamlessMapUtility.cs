@@ -8,7 +8,8 @@ namespace RimExodus
     /// 与 VMF 的 VehicleMapUtility 不同，静态地块地图没有旋转项，只保留水平整数平移。
     ///
     /// 偏移语义：邻居本地坐标 + offset = 当前地图坐标系的坐标。
-    /// offset 由邻居表 <see cref="NeighborLink.offset"/> 提供，方向无关（对称）。
+    /// offset 由 <see cref="SeamlessViewProjection.TryProject"/> 的稳定原点差视图帧提供，
+    /// 与渲染/相机/战斗一致。
     /// </summary>
     public static class SeamlessMapUtility
     {

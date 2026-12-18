@@ -16,7 +16,7 @@ namespace RimExodus
     ///
     /// 提供多边形顶点构造、点在多边形内判定、
     /// 接缝带及核心侧深度（BuildSeamBand）、距 void 边界环形带（ComputeVoidBand）等能力，
-    /// 供 GenStep 铺虚空、ComputeNeighborOffset 算偏移、PlaceEnterSpotsAllNeighbors 放传送点、
+    /// 供 GenStep 铺虚空、稳定原点拟合/理想偏移查询、PlaceEnterSpotsAllNeighbors 放传送点、
     /// Registry 归属判定复用。
     /// </summary>
     public static class SeamlessPolygonGeometry
@@ -31,7 +31,7 @@ namespace RimExodus
         /// <summary>
         /// 多边形顶点进程级缓存。worldTile 的世界网格几何（顶点/邻居/中心）在单局游戏内不变，
         /// 键 = (worldTile, mapSize)。
-        /// 消除 TryGetOwnerNeighbor/GenStep/ComputeNeighborOffset 等重复的世界网格查询 + 切平面基计算。
+        /// 消除 TryGetOwnerNeighbor/GenStep/偏移查询等重复的世界网格查询 + 切平面基计算。
         /// 生命周期（2026-09 收口，勿回退为"永不失效"）：图删除时经 <see cref="ReleaseTileCaches"/> 释放、
         /// 同进程换档时 <see cref="ClearAllCaches"/> 全清——旧假设"开新档是新进程"不成立（主菜单开新档同进程）。
         /// </summary>

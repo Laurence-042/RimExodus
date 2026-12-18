@@ -174,24 +174,29 @@ namespace RimExodus
 
             foreach (var neighbor in cachedNeighbors)
             {
+                var neighborMap = neighbor.map;
+                // 渲染/相机/动态物沿用同一稳定原点差视图帧（与 native 路径一致）。
+                if (!SeamlessViewProjection.TryProject(neighborMap, IntVec3.Zero, map, out var neighborOffset))
+                    continue;
                 // 即时绘制与当前图进入同一个队列；略降邻图高度以缓解深度竞争。
                 // 1.7 透明重叠带已实测，1.6 仍由命令缓冲清深度保证覆盖顺序。
-                var offsetVec = neighbor.offset.ToVector3();
+                var offsetVec = neighborOffset.ToVector3();
                 if (useImmediateRendering && !SeamlessFramework.Enabled) offsetVec.y -= 0.01f;
-                CollectNeighborLayers(neighbor.map, neighbor.offset, offsetVec, hostViewRect);
+                CollectNeighborLayers(neighborMap, neighborOffset, offsetVec, hostViewRect);
+                var drawOffset = neighborOffset.ToVector3();
                 if (SeamlessFramework.Enabled)
                     RimExodus.Maps.MapDrawCapture.Collect(() =>
                     {
                         // These RE draw selectors already supply destination coordinates, including Mote.
-                        DrawNeighborPawns(neighbor.map, hostViewRect);
-                        DrawNeighborProjectiles(neighbor.map, hostViewRect);
-                        DrawNeighborRealtimeThings(neighbor.map, neighbor.offset.ToVector3(), hostViewRect);
+                        DrawNeighborPawns(neighborMap, hostViewRect);
+                        DrawNeighborProjectiles(neighborMap, hostViewRect);
+                        DrawNeighborRealtimeThings(neighborMap, drawOffset, hostViewRect);
                     }, Matrix4x4.identity, CollectFrameworkCommand);
                 else
                 {
-                    DrawNeighborPawns(neighbor.map, hostViewRect);
-                    DrawNeighborProjectiles(neighbor.map, hostViewRect);
-                    DrawNeighborRealtimeThings(neighbor.map, neighbor.offset.ToVector3(), hostViewRect);
+                    DrawNeighborPawns(neighborMap, hostViewRect);
+                    DrawNeighborProjectiles(neighborMap, hostViewRect);
+                    DrawNeighborRealtimeThings(neighborMap, drawOffset, hostViewRect);
                 }
             }
 
@@ -603,17 +608,15 @@ namespace RimExodus
             var view = native ? Find.CameraDriver.CurrentViewRect.ExpandedBy(1) : default;
             foreach (var neighbor in cachedNeighbors)
             {
-                if (native && (neighbor.map == null || neighbor.map.Disposed ||
-                    IncrementalMapGenerator.IsGenerating(neighbor.map) ||
-                    SeamlessDormancyManager.IsDormant(neighbor.map))) continue;
+                if (neighbor.map == null || neighbor.map.Disposed) continue;
+                if (native && (IncrementalMapGenerator.IsGenerating(neighbor.map)
+                    || SeamlessDormancyManager.IsDormant(neighbor.map))) continue;
                 if (sectionsRef(neighbor.map.mapDrawer) == null) continue;
-                var offsetX = (float)neighbor.offset.x;
-                var offsetZ = (float)neighbor.offset.z;
+                if (!SeamlessViewProjection.TryProject(neighbor.map, Vector3.zero, map, out var projected)) continue;
+                var offsetX = projected.x;
+                var offsetZ = projected.z;
                 if (native)
                 {
-                    if (!SeamlessViewProjection.TryProject(neighbor.map, Vector3.zero, map, out var projected)) continue;
-                    offsetX = projected.x;
-                    offsetZ = projected.z;
                     var localView = new MapTransform(Matrix4x4.Translate(projected)).LocalView(view);
                     if (!localView.Overlaps(CellRect.WholeMap(neighbor.map))) continue;
                 }

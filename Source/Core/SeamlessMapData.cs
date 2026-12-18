@@ -26,11 +26,50 @@ namespace RimExodus
             return map.GetComponent<SeamlessTileManager>()?.neighbors;
         }
 
-        /// <summary>全局平面坐标系原点。地块图 = parent.tileOrigin（沿邻居链累加），原生图 = Zero（生成链源点）。</summary>
+        /// <summary>
+        /// 每张无缝地图持久化的整数全局原点 O(map)（世界坐标 = 本地坐标 + O(map)）。
+        /// 地块图存 <see cref="MapParent_SeamlessTile.tileOrigin"/>，原生 parent 图（家园/POI 等）
+        /// 存 <see cref="SeamlessTileManager.tileOrigin"/>。原点在新图生成 genStep 之前拟合写入，
+        /// 一旦确定不再随加载/休眠/换焦/新图生成改变；所有跨图数据、视图帧与覆盖层统一使用该原点的差。
+        /// 保留本方法名供 Waves 反射（<see cref="RawTileOrigin"/> 返回同一稳定原点）。
+        /// </summary>
         internal static Vector2 TileOrigin(Map map)
         {
             if (map == null) return Vector2.zero;
-            return map.Parent is MapParent_SeamlessTile tileParent ? tileParent.tileOrigin : Vector2.zero;
+            if (map.Parent is MapParent_SeamlessTile tileParent) return tileParent.tileOrigin;
+            return map.GetComponent<SeamlessTileManager>()?.tileOrigin ?? Vector2.zero;
+        }
+
+        /// <summary>与 <see cref="TileOrigin"/> 相同的稳定原点（历史名保留，供调用方/测试核对一致）。</summary>
+        internal static Vector2 RawTileOrigin(Map map) => TileOrigin(map);
+
+        /// <summary>写入稳定原点（地块 parent 或原生图组件）并使 placement 版本递增。</summary>
+        internal static bool SetTileOrigin(Map map, Vector2 origin)
+        {
+            if (map == null) return false;
+            if (map.Parent is MapParent_SeamlessTile tileParent)
+            {
+                tileParent.tileOrigin = origin;
+            }
+            else
+            {
+                var manager = map.GetComponent<SeamlessTileManager>();
+                if (manager == null) return false;
+                manager.tileOrigin = origin;
+            }
+            SeamlessMapPlacement.Invalidate();
+            return true;
+        }
+
+        /// <summary>
+        /// 稳定原点差：邻居局部坐标 → 本图局部坐标的平移（契约 neighborLocal + offset = myLocal），
+        /// 即 round(O(neighbor) − O(my))。所有 link 写入、接缝数据复制与渲染投影共用此口径。
+        /// </summary>
+        internal static IntVec3 NeighborOffset(Map neighbor, Map my)
+        {
+            var no = TileOrigin(neighbor);
+            var mo = TileOrigin(my);
+            return new IntVec3(Mathf.RoundToInt(no.x - mo.x), 0, Mathf.RoundToInt(no.y - mo.y));
         }
 
         /// <summary>

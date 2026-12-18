@@ -69,8 +69,8 @@ namespace RimExodus
     ///
     /// 【穿越点三级来源】（优先级递减；全部确定性、不入存档）：
     /// ① 邻图记录：对侧已生成且其 <see cref="SeamlessRiverCrossings"/> 有本共享边记录 →
-    ///    crossing = 邻记录 + offset（<see cref="SeamlessNeighborRegistry.ComputeNeighborOffset"/>，
-    ///    纯几何 newLocal + offset = sourceLocal，不依赖邻居表/休眠过滤——数据查询非邻接交互）。
+    ///    crossing = 邻记录 + offset（<see cref="SeamlessMapData.NeighborOffset"/> 稳定原点差
+    ///    O(neighbor) - O(map)，newLocal + offset = sourceLocal，不依赖邻居表/休眠过滤）。
     /// ② 邻图求交：对侧已生成但无记录（它 fallback 过 vanilla）→ 对侧 riverGraph 各 node 直线
     ///    映射到本图坐标后与共享边线段求交（跟随对侧随机河的实际穿越位置）。
     /// ③ 对称哈希：<see cref="SeamlessPolygonGeometry.SeamCrossingPoint"/>（对侧未生成；两侧同值）。
@@ -316,8 +316,8 @@ namespace RimExodus
             }
             if (neighborMap == null) return hashCrossing; // ③ 对侧未生成
 
-            // offset：newLocal + offset = sourceLocal（source = 本图，new = 邻图；纯几何，无表依赖）。
-            var offsetV2 = SeamlessNeighborRegistry.ComputeNeighborOffset(worldTile, neighborTileId, map, neighborMap);
+            // offset：newLocal + offset = sourceLocal（source = 本图，new = 邻图；稳定原点差 O(neighbor)-O(map)）。
+            var offsetV2 = SeamlessMapData.NeighborOffset(neighborMap, map);
             var offset = new Vector2(offsetV2.x, offsetV2.z);
 
             // ① 邻图记录。

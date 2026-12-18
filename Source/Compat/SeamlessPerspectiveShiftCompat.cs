@@ -332,7 +332,8 @@ namespace RimExodus
             var moveDir = new Vector2(moveInput.x, moveInput.z);
             if (moveDir.sqrMagnitude < 0.0001f) return false;
             if (!SeamlessTileGraph.TryGetNeighborLinkByWorldTile(map, targetWorldTile, out var info)) return false;
-            var offsetDir = new Vector2(info.offset.x, info.offset.z);
+            if (!SeamlessViewProjection.TryProject(info.map, IntVec3.Zero, map, out var projected)) return false;
+            var offsetDir = new Vector2(projected.x, projected.z);
             if (offsetDir.sqrMagnitude < 0.0001f) return false;
             dot = Vector2.Dot(moveDir.normalized, offsetDir.normalized);
             return true;

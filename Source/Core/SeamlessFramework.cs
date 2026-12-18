@@ -77,7 +77,11 @@ namespace RimExodus
                 {
                     var neighbors = new System.Collections.Generic.List<SeamlessTileGraph.NeighborInfo>();
                     SeamlessTileGraph.PopulateNeighbors(map, neighbors);
-                    foreach (var n in neighbors) result.Add(new MapCombatNeighbor { map = n.map, offset = n.offset });
+                    foreach (var n in neighbors)
+                    {
+                        if (!SeamlessViewProjection.TryProject(n.map, IntVec3.Zero, map, out var offset)) continue;
+                        result.Add(new MapCombatNeighbor { map = n.map, offset = offset });
+                    }
                 },
                 IgnoreProjectile = SeamlessVGECompat.IsWorldArtilleryLeavingMap,
                 DiagnosticLogging = () => RimExodusMod.Settings?.logCombatExtended ?? false

@@ -51,6 +51,8 @@ namespace RimExodus
 
         private void PrepareFrame()
         {
+            // Track origin writes and map-set changes so cached placement state stays fresh each frame.
+            SeamlessMapPlacement.EnsureFresh();
 #if RIMWORLD_1_7
             separatedSkyMaps.Clear();
 #endif

@@ -48,6 +48,8 @@ namespace RimExodus
             // 晚设则整条无缝链（void 裁切 / 接缝混合 / 传送点）被守卫跳过。
             parent.worldTile = tile.tileId;
             parent.Tile = tile;
+            // 稳定全局原点：生成（含 392 等全部 genStep）之前按已存在相邻图拟合写入 parent。
+            parent.tileOrigin = SeamlessMapOrigin.ComputeNewMapOrigin(tile, Find.World.info.initialMapSize.x);
             Find.WorldObjects.Add(parent);
 
             // 尺寸与家园/地块网格一致（弃 Camp def 的 overrideMapSize=200）。同步生成在营地的

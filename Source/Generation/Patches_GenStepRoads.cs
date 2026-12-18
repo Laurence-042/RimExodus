@@ -65,7 +65,7 @@ namespace RimExodus
     /// 【穿越点对齐原理】
     /// 两端（A 和 C）都 patch 了 <c>FindRoadExitCell</c>，各自对自己那条边算锚点。锚点位置由
     /// 多边形几何 + offset 决定——同一世界 road link 在两端算出的角度互补，对应各自的边，
-    /// 两端锚点通过 <see cref="SeamlessNeighborRegistry.ComputeNeighborOffset"/> 的 offset 对齐。
+    /// 两端锚点按同一世界边穿越点与各自多边形几何决定；跨图对应位置统一用稳定原点差。
     /// 道路 A* 寻路从中心到锚点 → 道路画到接缝带 → void 只覆盖六边形外（接缝带在内不受影响）→
     /// SeamOverride 的道路保护（<see cref="SeamlessSeamOverride"/> 读 <see cref="SeamlessRoadPaths"/>）保留路面。
     ///

@@ -202,16 +202,20 @@ namespace RimExodus
             }
 
             if (ownerMap == null) return;
-            if (!SeamlessTileGraph.TryGetNeighborLink(map, ownerMap, out var info))
+            if (!SeamlessTileGraph.TryGetNeighborLink(map, ownerMap, out _))
             {
                 return; // owner 解析与邻居表不一致（防御）：不动，交原版出界自毁兜底
             }
+            if (!SeamlessViewProjection.TryProject(ownerMap, IntVec3.Zero, map, out var ownerOffset))
+            {
+                return; // 视图投影不可用（防御）：保持原图状态完整
+            }
 
-            var spawnCell = crossCell - info.offset;
+            var spawnCell = crossCell - ownerOffset;
             if (!spawnCell.InBounds(ownerMap)) return; // 防御必须先于字段平移，失败时保持原图状态完整。
 
             // 同 offset 平移（模长不变 → 飞行进度精确保持），当前精确位置连续无跳变。
-            var offsetV = new Vector3(info.offset.x, 0f, info.offset.z);
+            var offsetV = new Vector3(ownerOffset.x, 0f, ownerOffset.z);
             Patches_Projectile.OriginField.SetValue(__instance, origin - offsetV);
             Patches_Projectile.DestinationField.SetValue(__instance, dest - offsetV);
 

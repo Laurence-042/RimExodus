@@ -126,7 +126,8 @@ namespace RimExodus
 
                 // 镜像：与 CollectNeighborRefs 同约定（origin = 当前图 B，契约 N + offset = B）
                 // → 端点 = rep + offset，无方向翻转（曾反方向计算再心算翻符号出错，2026-08-30）。
-                var offset = SeamlessNeighborRegistry.ComputeNeighborOffset(worldTile, neighborTile, map, mapN);
+                // 偏移 = 稳定原点差 O(N) - O(B)（新图原点已在 genStep 100 之前写入）。
+                var offset = SeamlessMapData.NeighborOffset(mapN, map);
                 var endpoint = rep + offset;
                 if (offset == IntVec3.Zero || !endpoint.InBounds(map))
                 {

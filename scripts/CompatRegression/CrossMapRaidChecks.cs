@@ -132,6 +132,8 @@ internal sealed class CrossMapRaidChecks : IDisposable
             game.components.Add((GameComponent)Activator.CreateInstance(Type("SeamlessRaidContinuity"), game)!);
             home = MakeMap(new PlanetTile(0, layer));
             host = MakeMap(new PlanetTile(1, layer));
+            Set(home.GetComponent<SeamlessTileManager>(), "tileOrigin", new Vector2(0f, 0f));
+            Set(host.GetComponent<SeamlessTileManager>(), "tileOrigin", new Vector2(24f, 0f));
             home.GetComponent<SeamlessTileManager>().SetNeighbor(1, host.Parent, new IntVec3(24, 0, 0));
             host.GetComponent<SeamlessTileManager>().SetNeighbor(0, home.Parent, new IntVec3(-24, 0, 0));
             AddSpot(home, new IntVec3(27, 0, 16), 1);

@@ -33,13 +33,11 @@ namespace RimExodus
         public bool autoFocused;
 
         /// <summary>
-        /// 该地块在全局平面坐标系里的原点（阶段4 接缝覆写预留）。
-        ///
-        /// 原生 parent 图（玩家家园/原生家族）作为生成链源点时 tileOrigin 固定为 (0,0)。
-        /// 地块 tile 的 tileOrigin = 源 tile 的 tileOrigin + ComputeNeighborOffset（生成时确定）。
-        /// 多跳场景（A→B→C）沿邻居链自然累加。
-        ///
-        /// 当前暂无消费者（连续 Perlin 方案已回退）。接缝覆写 genStep 将用它确定接缝位置。
+        /// 该地块的稳定整数全局原点 O(map)（世界坐标 = 本地坐标 + 原点），持久化字段。
+        /// 新图在 Map 生成（含全部 genStep，尤其 392 接缝混合）之前按所有已存在相邻图的未取整
+        /// 边中点约束拟合写入，之后不因加载/休眠/换焦/新图生成改变；前哨封存恢复保留原值不重算。
+        /// 跨图数据/渲染统一使用稳定原点差 O(neighbor) - O(my)。原生 parent 图的稳定原点存于
+        /// <see cref="SeamlessTileManager.tileOrigin"/>；读写统一经 <see cref="SeamlessMapData.TileOrigin"/>。
         /// </summary>
         public Vector2 tileOrigin = Vector2.zero;
 

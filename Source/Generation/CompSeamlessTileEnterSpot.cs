@@ -68,8 +68,11 @@ namespace RimExodus
                 return;
             }
 
-            // NeighborLink 契约：cellNeighbor + offset = cellMy，故 cellNeighbor(对端) = cellMy - offset。
-            cachedArrivalCell = parent.Position - info.offset;
+            // 视图帧契约：稳定原点差投影 offset 把对端局部坐标平移到本图；
+            // cellNeighbor(对端) = cellMy - offset（与渲染/相机/战斗同一帧）。
+            if (!SeamlessViewProjection.TryProject(info.map, IntVec3.Zero, ownerMap, out var offset))
+                return;
+            cachedArrivalCell = parent.Position - offset;
             hasArrival = true;
         }
     }
