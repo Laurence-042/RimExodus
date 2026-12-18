@@ -18,21 +18,25 @@ namespace RimExodus
     {
         /// <summary>
         /// 双向登记两个地块的邻居关系（支持任意组合：原生图-地块、地块-地块、地块-原生图）。
-        /// 源地块 → 新地块：用源地块多边形上指向 newWorldTile 的边角度。
-        /// 新地块 → 源地块：偏移 = -offset。
-        /// 存储载体由 <see cref="SeamlessMapData"/> 统一屏蔽（地块图存自身字段，原生图存组件）。
+        /// 新档 link 偏移一律 = O(neighbor) - O(my)（稳定原点差；契约 neighborLocal + offset = myLocal），
+        /// 双向严格互为相反数；<paramref name="offset"/> 仅在邻居 Map 尚不存在时作为兼容回退，不再用
+        /// 逐对中点取整值写 link。存储载体由 <see cref="SeamlessMapData"/> 统一屏蔽。
         /// </summary>
         public static void RegisterNeighborBidirectional(Map originMap, MapParent newParent,
             PlanetTile sourceWorldTile, PlanetTile newWorldTile, IntVec3 offset)
         {
             var sourceParent = originMap.info.parent;
             var newMap = newParent.Map;
+            var linkOffset = newMap != null
+                ? SeamlessMapData.NeighborOffset(newMap, originMap)
+                : offset;
 
-            SetNeighborOnMap(originMap, newWorldTile, newParent, offset);
+            SetNeighborOnMap(originMap, newWorldTile, newParent, linkOffset);
             if (newMap != null)
             {
-                SetNeighborOnMap(newMap, sourceWorldTile, sourceParent, -offset);
+                SetNeighborOnMap(newMap, sourceWorldTile, sourceParent, -linkOffset);
             }
+            SeamlessMapPlacement.Invalidate();
 
             // offset 在此确定且不再变：刷新两端所有传送点的对端坐标缓存，供传送/寻路 O(1) 读取。
             SeamlessEnterSpotPlacer.RefreshEnterSpotArrivals(originMap);
@@ -57,32 +61,21 @@ namespace RimExodus
         }
 
         /// <summary>
-        /// 计算 sourceWorldTile（本地图）到 newWorldTile（邻居）的偏移（连续边中点对齐模型）。
-        ///
-        /// offset = round(midSource − midNew)：两端各用**自己**多边形上共享边的连续边中点。
-        /// 契约 neighborLocal + offset = myLocal（邻居格 → 本地格），要求共享边中点满足
-        /// midNew + offset = midSource，即 offset = midSource − midNew——渲染平移后两端
-        /// 连续边中点精确重合（浮点级），仅取整残差 ≤1 格/分量，由 3 圈接缝带吸收。
-        ///
-        /// 【为何弃用镜像假设（历史教训勿回退）】旧公式 round(2·(midA−centerA) − SeamOverlap·unit)
-        /// 只用源图多边形，隐含"邻居多边形 = 源多边形跨共享边的镜像"。实际两端多边形各自用
-        /// 自己 tile 中心的切平面基独立投影，同一条世界共享边在两端局部坐标系中的内切距
-        /// |mid−center| 不相等（顶点方向角间隔差 1° ≈ 内切距差 ~1 格）→ 系统性 ±1 格渲染错位
-        /// （2026-08 实测：聚焦 C 时 C 的接缝带比 A 背景内偏一格，赤道正北侧同样复现）。
-        /// 双端中点公式直接用两端真实内切距，系统误差归零。
-        ///
-        /// 公式天然对称：任一端计算结果一致（round(−x) = −round(x)），登记时只算一次取负即可。
-        /// 无 SeamOverlap 收缩——偏差吸收职责已移交 3 圈接缝带（传送圈仅外侧 2 圈 + 落点 ±1 格
-        /// 落对侧带内/带外圈均为实地形）。
+        /// 【历史兼容/几何查询】逐对连续边中点取整偏移（新档 link 不再使用本方法；link 写入统一走
+        /// <see cref="RegisterNeighborBidirectional"/> 的稳定原点差 O(neighbor) - O(my)）。
+        /// 保留给外部/旧测试与几何诊断：显式 provider offset 规则与多边形通用性由
+        /// <see cref="SeamlessMapTopology.TryIdealOffset"/> 负责。
         /// </summary>
         /// <param name="sourceWorldTile">本地图（originMap）的世界 tile。</param>
         /// <param name="newWorldTile">邻居的世界 tile。</param>
         /// <param name="originMap">本地图（提供本端尺寸）。</param>
-        /// <param name="newMap">邻居地图（提供对端尺寸；多跳补登记场景两端图都在。null 时假设与本端同尺寸）。</param>
+        /// <param name="newMap">邻居地图（提供对端尺寸；null 时假设与本端同尺寸）。</param>
         public static IntVec3 ComputeNeighborOffset(PlanetTile sourceWorldTile, PlanetTile newWorldTile, Map originMap, Map newMap = null)
         {
-            return SeamlessMapTopology.TryOffset(sourceWorldTile, originMap.Size.x, newWorldTile,
-                newMap?.Size.x ?? originMap.Size.x, out var offset) ? offset : IntVec3.Zero;
+            return SeamlessMapTopology.TryIdealOffset(sourceWorldTile, originMap.Size.x, newWorldTile,
+                newMap?.Size.x ?? originMap.Size.x, out var ideal)
+                ? new IntVec3(Mathf.RoundToInt(ideal.x), 0, Mathf.RoundToInt(ideal.y))
+                : IntVec3.Zero;
         }
 
         /// <summary>
@@ -121,6 +114,7 @@ namespace RimExodus
             {
                 SeamlessEnterSpotPlacer.RefreshEnterSpotArrivals(affectedMap);
             }
+            SeamlessMapPlacement.Invalidate();
         }
     }
 }

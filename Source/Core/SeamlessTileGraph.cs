@@ -15,7 +15,11 @@ namespace RimExodus
     /// </summary>
     public static class SeamlessTileGraph
     {
-        /// <summary>邻居查询结果：邻居 Map + 该邻居相对当前地图的偏移（绘制/坐标转换用）。</summary>
+        /// <summary>
+        /// 邻居查询结果：邻居 Map + 存储的逐对 link 偏移（<c>neighborLocal + offset = myLocal</c>）。
+        /// 新档该偏移 = 稳定原点差 O(neighbor) - O(my)，与渲染、相机、拾取、战斗与传送使用的
+        /// <see cref="SeamlessViewProjection.TryProject"/> 稳定原点差视图帧一致。
+        /// </summary>
         public struct NeighborInfo
         {
             public Map map;

@@ -100,17 +100,38 @@ namespace RimExodus
             return found;
         }
 
+        /// <summary>
+        /// 未取整的理想逐对偏移（连续边中点差；显式 provider offset 时返回显式值并保留 ≤2 格校验）。
+        /// 契约 neighborLocal + offset = myLocal，即 offset = O(target) - O(source) 的浮点版本，
+        /// 供新图原点拟合使用；五边形/六边形等任意边数通用。
+        /// </summary>
+        internal static bool TryIdealOffset(PlanetTile source, int sourceSize, PlanetTile target, int targetSize, out Vector2 offset)
+        {
+            offset = Vector2.zero;
+            if (!source.Valid || !target.Valid || source == target) return false;
+            return TryResolveIdealOffset(source, sourceSize, DescribeEdges(source, sourceSize), target, targetSize, out offset);
+        }
+
+        /// <summary>Alias of <see cref="TryIdealOffset"/> for callers/tests using the unrounded name.</summary>
+        internal static bool TryOffsetUnrounded(PlanetTile source, int sourceSize, PlanetTile target, int targetSize, out Vector2 offset)
+            => TryIdealOffset(source, sourceSize, target, targetSize, out offset);
+
+        /// <summary>
+        /// 逐对连续边中点偏移取整值（显式 provider offset 规则保持）。仅作几何/兼容查询；
+        /// 新档邻居 link 与跨图数据/渲染统一使用稳定原点差，不再用本方法写 link。
+        /// </summary>
         internal static bool TryOffset(PlanetTile source, int sourceSize, PlanetTile target, int targetSize, out IntVec3 offset)
         {
             offset = IntVec3.Zero;
-            if (!source.Valid || !target.Valid || source == target) return false;
-            return TryResolveOffset(source, sourceSize, DescribeEdges(source, sourceSize), target, targetSize, out offset);
+            if (!TryIdealOffset(source, sourceSize, target, targetSize, out var ideal)) return false;
+            offset = new IntVec3(Mathf.RoundToInt(ideal.x), 0, Mathf.RoundToInt(ideal.y));
+            return true;
         }
 
-        private static bool TryResolveOffset(PlanetTile source, int sourceSize, IReadOnlyList<SeamlessMapEdge> sourceEdges,
-            PlanetTile target, int targetSize, out IntVec3 offset)
+        private static bool TryResolveIdealOffset(PlanetTile source, int sourceSize, IReadOnlyList<SeamlessMapEdge> sourceEdges,
+            PlanetTile target, int targetSize, out Vector2 offset)
         {
-            offset = IntVec3.Zero;
+            offset = Vector2.zero;
             var sourceEdge = FindEdge(sourceEdges, target);
             if (sourceEdge < 0) return false;
             var targetEdges = DescribeEdges(target, targetSize);
@@ -129,12 +150,22 @@ namespace RimExodus
             {
                 if (translation.y != 0 || (delta - new Vector2(translation.x, translation.z)).sqrMagnitude > 4f)
                     return false;
-                offset = translation;
+                offset = new Vector2(translation.x, translation.z);
             }
             else
             {
-                offset = new IntVec3(Mathf.RoundToInt(delta.x), 0, Mathf.RoundToInt(delta.y));
+                offset = delta;
             }
+            return true;
+        }
+
+        private static bool TryResolveOffset(PlanetTile source, int sourceSize, IReadOnlyList<SeamlessMapEdge> sourceEdges,
+            PlanetTile target, int targetSize, out IntVec3 offset)
+        {
+            offset = IntVec3.Zero;
+            if (!TryResolveIdealOffset(source, sourceSize, sourceEdges, target, targetSize, out var ideal))
+                return false;
+            offset = new IntVec3(Mathf.RoundToInt(ideal.x), 0, Mathf.RoundToInt(ideal.y));
             return true;
         }
 

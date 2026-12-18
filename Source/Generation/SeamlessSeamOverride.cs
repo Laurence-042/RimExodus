@@ -40,9 +40,9 @@ namespace RimExodus
     ///
     /// 【参考源（所有实际加载邻图）】B 与限定深度 T 优先读当前 terrain/rock/roof；当前格为
     /// null/void 时回落完整基础快照，外条带直接读基础快照。无 Map 的封存图不参与参考。
-    /// offset 现算（<see cref="SeamlessNeighborRegistry.ComputeNeighborOffset"/>，与邻居表登记
-    /// 同公式恒等）——genStep 392 运行时邻居表尚未登记（RegisterNeighborBidirectional 在
-    /// onComplete，晚于整个 genStep 链），运行时消费方（传送/渲染）才走邻居表。
+    /// offset 取稳定原点差 O(neighbor) - O(map)（与登记邻居表 link 写入同一契约；
+    /// genStep 392 运行时邻居表尚未登记（RegisterNeighborBidirectional 在 onComplete，晚于整个
+    /// genStep 链），但新图的稳定原点已在第一个 genStep 之前写入 parent/组件。
     ///
     /// 【保护判据：特征级例外（道路/走廊/河流），无地形类型例外（2026-08-30 河流并入，用户定夺）】
     /// SeamOverride 只做三件事：按卷积权重覆盖、随机化边缘（dither）、特征保护。窄特征（1-2 格宽）
@@ -317,7 +317,9 @@ namespace RimExodus
                 }
                 if (neighborMap == null) continue;
 
-                if (!SeamlessMapTopology.TryOffset(worldTile, map.Size.x, neighborTile, neighborMap.Size.x, out var offset)) continue;
+                // 单一偏移契约：偏移 = O(neighbor) - O(map)（稳定原点差），
+                // 不再用逐对边中点 round 值；新图原点已在 genStep 前写入 parent/组件。
+                var offset = SeamlessMapData.NeighborOffset(neighborMap, map);
 
                 neighborRefs.Add(new NeighborRef
                 {

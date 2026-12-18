@@ -159,7 +159,7 @@ namespace RimExodus
                     }
                 }
                 var offset = neighborMap != null
-                    ? SeamlessNeighborRegistry.ComputeNeighborOffset(worldTile, neighborTile, map, neighborMap)
+                    ? SeamlessMapData.NeighborOffset(neighborMap, map)
                     : IntVec3.Zero;
                 if (neighborMap != null && offset == IntVec3.Zero) neighborMap = null;
                 _neighborRefs.Add(new NeighborRef { worldTile = neighborTile, offset = offset, map = neighborMap });

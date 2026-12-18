@@ -13,6 +13,10 @@ namespace RimExodus
 
         static void Prefix(Map map, ref IEnumerable<GenStepWithParams> genStepDefs)
         {
+            // 任何同步 MapGenerator.GenerateMap 路径（原地块/原生 POI/Settlement/营地/第三方/quickmap）
+            // 都在这里、全部 genStep 之前落盘稳定全局原点（原生 parent 写入 SeamlessTileManager）。
+            if (map != null && !map.IsPocketMap)
+                SeamlessMapOrigin.ApplyGeneratedMapOrigin(map, map.Size.x);
             if (map == null || map.IsPocketMap || SeamlessMapPreviewCompat.IsGeneratingPreviewOnCurrentThread
                 || SeamlessMapProviders.For(map.Tile) == null || !SeamlessTileRegistry.GetMapWorldTile(map).Valid) return;
 

@@ -16,15 +16,16 @@ namespace RimExodus
     {
         /// <summary>
         /// 计算当前地图所有直接邻居的 footprint（当前地图坐标系矩形）。
-        /// footprint = 邻居本地矩形 + 邻居相对偏移。
+        /// footprint = 邻居本地矩形 + 稳定原点差视图帧偏移（<see cref="SeamlessViewProjection.TryProject"/>）。
         /// </summary>
         public static List<CellRect> GetNeighborFootprints(Map currentMap)
         {
             var result = new List<CellRect>();
             foreach (var info in SeamlessTileGraph.GetAllNeighbors(currentMap))
             {
+                if (!SeamlessViewProjection.TryProject(info.map, IntVec3.Zero, currentMap, out var offset)) continue;
                 var localRect = new CellRect(0, 0, info.map.Size.x, info.map.Size.z);
-                var currentRect = localRect.MovedBy(info.offset.ToIntVec2);
+                var currentRect = localRect.MovedBy(offset.ToIntVec2);
                 result.Add(currentRect);
             }
             return result;
@@ -51,10 +52,11 @@ namespace RimExodus
                 return false;
             }
 
-            // 不在当前地块多边形内：查覆盖该格的邻居。
+            // 不在当前地块多边形内：查覆盖该格的邻居（偏移与渲染共用稳定原点差视图帧）。
             foreach (var info in SeamlessTileGraph.GetAllNeighbors(currentMap))
             {
-                var neighborLocal = currentCell - info.offset;
+                if (!SeamlessViewProjection.TryProject(info.map, IntVec3.Zero, currentMap, out var offset)) continue;
+                var neighborLocal = currentCell - offset;
                 if (!neighborLocal.InBounds(info.map)) continue;
 
                 var neighborWorldTile = GetMapWorldTile(info.map);

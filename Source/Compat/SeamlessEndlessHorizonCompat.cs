@@ -408,6 +408,7 @@ namespace RimExodus
         /// <summary>Immutable inputs supplied to EH's frozen v1 region contract.</summary>
         private sealed class MapRegion : IDisposable
         {
+            private readonly Map map;
             private readonly PlanetTile tile;
             private readonly int sizeX;
             private readonly int sizeZ;
@@ -420,12 +421,17 @@ namespace RimExodus
             internal MapRegion(Map map, PlanetTile tile, List<SeamlessTileGraph.NeighborInfo> neighbors,
                 IReadOnlyList<Vector2> drawArea = null)
             {
+                this.map = map;
                 this.tile = tile;
                 sizeX = map.Size.x;
                 sizeZ = map.Size.z;
                 band = SeamlessPolygonGeometry.BuildSeamBand(tile, sizeX);
                 joined = new List<NeighborKey>(neighbors.Count);
-                foreach (var neighbor in neighbors) joined.Add(new NeighborKey(neighbor.map, neighbor.offset));
+                foreach (var neighbor in neighbors)
+                {
+                    if (!SeamlessViewProjection.TryProject(neighbor.map, IntVec3.Zero, map, out var offset)) continue;
+                    joined.Add(new NeighborKey(neighbor.map, offset));
+                }
                 DrawArea = drawArea ?? BuildDrawArea(map, neighbors);
                 SkyTintMesh = BuildSkyTintMesh(DrawArea);
             }
@@ -438,7 +444,11 @@ namespace RimExodus
             {
                 if (currentTile != tile || current.Count != joined.Count) return false;
                 for (var i = 0; i < current.Count; i++)
-                    if (current[i].map != joined[i].Map || current[i].offset != joined[i].Offset) return false;
+                {
+                    if (current[i].map != joined[i].Map) return false;
+                    if (!SeamlessViewProjection.TryProject(current[i].map, IntVec3.Zero, map, out var offset)
+                        || offset != joined[i].Offset) return false;
+                }
                 if (drawArea == null) return true;
                 if (drawArea.Count != DrawArea.Count) return false;
                 for (var i = 0; i < drawArea.Count; i++)

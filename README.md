@@ -101,6 +101,7 @@ Windows 构建入口使用系统自带的 `powershell.exe`（Windows PowerShell 
 
 ### 地图形状
 
+- **稳定全局原点与视图帧**：每张无缝表面层地图有持久化整数原点 O(map)（地块图 `MapParent_SeamlessTile.tileOrigin`，原生 parent 图 `SeamlessTileManager.tileOrigin`，家园默认 (0,0)）。新图在全部 genStep（含 392 接缝混合）之前按与所有已存在相邻图的未取整连续边中点偏移拟合整数原点（显式 provider offset 优先；无邻居为 (0,0)），之后不因加载/休眠/换焦/新图生成改变；邻居表 `link.offset` 双向写 O(neighbor) − O(my)，所有接缝数据复制/生成路径与 `SeamlessViewProjection.TryProject`（仅同图/活跃直接邻图，源休眠/非邻图 false）统一使用稳定原点差，不再有 loaded-map BFS 或 link fallback。新档相邻图残差目标最大 ≤2 格（3 圈接缝带吸收）；旧档不做迁移，旧 `tileOrigin`/原生图缺失原点的既有残差仍可能存在（换焦/新图不会再移动已有地图的原点）。
 - 六边形地块有时候看起来有那么一格偏差
   - 实现限制：把球面上的六边形投影到二维平面必然伴随着扭曲，而为了尽量控制扭曲，我选择原样投影+偏移拼接，也就是说两个相邻六边形其实是有微妙角度差别的（从赤道走到极点会发现六边形在逐渐旋转，到极点时累计会旋转30度）
 - 五边形地块附近的六边形地块拼接看起来很奇怪
@@ -270,7 +271,7 @@ sealed class MySeamlessMaps : SeamlessMapProvider
 - `GetFootprint` 可为方形地图提供界内、有序、可重复生成的局部 X/Z 凸多边形，返回 `null` 采用原版投影。`GetEdge` 按顶点顺序定义逐边邻接。目标必须在同一层，两端各有一条边指回对方。偏移把邻图坐标平移到本图坐标，默认按边中点计算。显式偏移与中点差的平面距离须在两格内，两端都声明时须互为相反数。校验失败的边关闭。
 - `GetEdge` 返回 `default` 可封闭该边，也可用无效目标加 `allowVanillaExit: true` 保留原版离场。`EnableNewMaps` 控制新图裁切和邻图预加载。已裁切地图保留其存档标记，既有矩形地图保持原形。回调只提供规则，RE 负责生成、接线、落点和生命周期。
 
-已有两张地图时，调用 `SeamlessTileGraph.TryGetNeighborLink(source, target, out info)` 查活跃直邻和偏移，或用 `GetAllNeighbors(source)` 枚举。完整地块地址从 `info.map.Tile` 读取，旧整数邻接查询按来源图所在层查找，全局整数查询查根地表。REF `MapRuntime.Current.Spatial.TryCapture("RimExodus.SeamlessWorld", map, out space)` 提供跨图格子投影和归属。
+已有两张地图时，调用 `SeamlessTileGraph.TryGetNeighborLink(source, target, out info)` 查活跃直邻和存储的逐对 link 偏移（新档双向 link = 稳定原点差 O(neighbor) − O(my)），或用 `GetAllNeighbors(source)` 枚举；视图/相机/拾取/战斗/传送投影统一走 `SeamlessViewProjection.TryProject`（同图/活跃直接邻图，偏移 = round(O(source) − O(destination))）。需要直接读取某图稳定原点或两图原点差时使用 public 的 `SeamlessViewProjection.TryGetStableOrigin(map, out origin)` 与 `SeamlessViewProjection.StableNeighborOffset(neighbor, my)`（后者契约 neighborLocal + offset = myLocal）。完整地块地址从 `info.map.Tile` 读取，旧整数邻接查询按来源图所在层查找，全局整数查询查根地表。REF `MapRuntime.Current.Spatial.TryCapture("RimExodus.SeamlessWorld", map, out space)` 提供跨图格子投影和归属。
 
 ### 接入第三方覆盖层
 

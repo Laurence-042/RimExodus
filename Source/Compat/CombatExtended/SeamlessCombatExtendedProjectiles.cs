@@ -372,16 +372,17 @@ namespace RimExodus
             if (map == null || !SeamlessCombatCoords.HasActiveSeamNeighbors(map)) return;
             if (!SeamlessTileRegistry.TryGetOwnerNeighbor(map, __result.ToIntVec3(), out var ownerMap, out var ownerLocal)) return;
             if (ownerMap == null || !ownerLocal.InBounds(ownerMap)) return;
-            if (!SeamlessTileGraph.TryGetNeighborLink(map, ownerMap, out var info)) return;
+            if (!SeamlessTileGraph.TryGetNeighborLink(map, ownerMap, out _)) return;
+            if (!SeamlessViewProjection.TryProject(ownerMap, IntVec3.Zero, map, out var ownerOffset)) return;
 
             try
             {
-                var dx = info.offset.x;
-                var dz = info.offset.z;
+                var dx = ownerOffset.x;
+                var dz = ownerOffset.z;
                 var offset3 = new Vector3(dx, 0f, dz);
                 var origin = (Vector2)originField.GetValue(__instance);
                 originField.SetValue(__instance, new Vector2(origin.x - dx, origin.y - dz));
-                originIv3Field.SetValue(__instance, (IntVec3)originIv3Field.GetValue(__instance) - info.offset);
+                originIv3Field.SetValue(__instance, (IntVec3)originIv3Field.GetValue(__instance) - ownerOffset);
                 var destination = (Vector2)destinationField.GetValue(__instance);
                 destinationField.SetValue(__instance, new Vector2(destination.x - dx, destination.y - dz));
                 lastPosField.SetValue(__instance, (Vector3)lastPosField.GetValue(__instance) - offset3);

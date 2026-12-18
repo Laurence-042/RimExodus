@@ -35,6 +35,14 @@ namespace RimExodus
         /// </summary>
         public List<NeighborLink> neighbors = new List<NeighborLink>();
 
+        /// <summary>
+        /// 原生 parent 图的稳定整数全局原点 O(map)（世界坐标 = 本地坐标 + 原点）。
+        /// 家园默认 (0,0)；生成的 POI/Settlement 等原生邻居在第一个 genStep 之前拟合写入，
+        /// 之后不再变更。读写统一经 <see cref="SeamlessMapData.TileOrigin"/>；地块图的稳定原点
+        /// 仍存于 <see cref="MapParent_SeamlessTile.tileOrigin"/>。旧档缺失按 (0,0) 读取。
+        /// </summary>
+        public Vector2 tileOrigin = Vector2.zero;
+
         /// <summary>是否已完成开档接线（预铺传送点；void 已由 genStep 阶段铺设，不在此处）。邻居生成为事件驱动边界预加载，无开档批量生成（原 preloadAllNeighborsOnStart 已删，2026-08）。</summary>
         private bool setupOnStartDone;
         internal bool ProviderMapPrepared;
@@ -138,6 +146,7 @@ namespace RimExodus
             Scribe_Values.Look(ref setupOnStartDone, "setupOnStartDone");
             Scribe_Values.Look(ref ProviderMapPrepared, "seamlessProviderMapPrepared");
             Scribe_Values.Look(ref pendingAutoGenerateTicks, "pendingAutoGenerateTicks", -1);
+            Scribe_Values.Look(ref tileOrigin, "tileOrigin", Vector2.zero);
 
             // 基础三层快照序列化（仅原生 parent 图；捕获受 serializeBaseSnapshots 门控，
             // 已有数据无条件照存——清除是设置 UI 的显式动作）。
@@ -278,6 +287,7 @@ namespace RimExodus
         {
             base.MapGenerated();
             SeamlessFramework.RegisterMap(map);
+            SeamlessMapPlacement.Invalidate();
             // 原生 parent 图（家园/原生家族）统一触发开档接线（与 governor 管辖口径一致——
             // 见 SeamlessMapGovernance；2026-08 归一，此前注释自称"仅锚点图"但实际门是
             // 任意原生 parent，口径早已不一致）。
@@ -496,8 +506,8 @@ namespace RimExodus
             if (!SeamlessMapProviders.Accepts(targetTile, existingParent)) return null;
             if (existingParent?.HasMap != true && SeamlessMapProviders.For(targetTile) != null
                 && !SeamlessMapProviders.Invoke(targetTile, p => p.EnableNewMaps && p.CanGenerate(targetTile, existingParent), false)) return null;
-            if (!SeamlessMapTopology.TryOffset(sourceWorldTile, map.Size.x, newWorldTile,
-                existingParent?.Map?.Size.x ?? mapSize.x, out var hostOffset)) return null;
+            if (!SeamlessMapTopology.TryIdealOffset(sourceWorldTile, map.Size.x, newWorldTile,
+                existingParent?.Map?.Size.x ?? mapSize.x, out _)) return null;
             if (existingParent == null && SeamlessMapProviders.For(targetTile) != null)
             {
                 var parentDef = SeamlessMapProviders.Invoke(targetTile, provider => provider.GetMapParentDef(targetTile), null);
@@ -597,12 +607,10 @@ namespace RimExodus
                 // 原生 Coast/River/Delta 等 TileMutator 自然生效，无需 InjectRealTileInfo。
                 mapParent.Tile = newWorldTile;
 
-                // 计算 new tile 在全局平面坐标系的原点（阶段4 接缝覆写预留）。
-                // tileOrigin = 源 tile 的 tileOrigin + hostOffset（源→新的平面偏移）。
-                // 源是原生 parent 图（家园等）→ tileOrigin = (0,0)；源是地块 tile → 读其 tileOrigin
-                // （沿邻居链累加）。载体差异经 <see cref="SeamlessMapData.TileOrigin"/> 屏蔽。
-                var sourceTileOrigin = SeamlessMapData.TileOrigin(map);
-                mapParent.tileOrigin = sourceTileOrigin + new UnityEngine.Vector2(hostOffset.x, hostOffset.z);
+                // 稳定全局原点：用本图与所有已存在相邻图的未取整边中点理想偏移拟合整数原点，
+                // 在 Map 生成（含 392 接缝混合等全部 genStep）之前写入 parent；不沿源原点 + 单条
+                // round link 累加。无已存在邻居（家园）为 (0,0)；显式 provider offset 由 TryIdealOffset 尊重。
+                mapParent.tileOrigin = SeamlessMapOrigin.ComputeNewMapOrigin(newWorldTile, mapSize.x);
             }
 
             // 同步单帧路径（2026-08 逃生通道，用户定夺勿回退）：incrementalGenerationEnabled=false 时
@@ -645,7 +653,7 @@ namespace RimExodus
                         // 我们自己的代码，不属于"复刻生成"）。
                         SeamlessWeatherClusterManager.BindMap(syncMap);
                         SeamlessNeighborRegistry.RegisterNeighborBidirectional(originMapCapture, mapParent,
-                            sourceWorldTileCapture, newWorldTile, hostOffset);
+                            sourceWorldTileCapture, newWorldTile, IntVec3.Zero);
                         SeamlessEnterSpotPlacer.PlaceEnterSpotsAllNeighbors(originMapCapture, sourceWorldTileCapture);
                         SeamlessEnterSpotPlacer.RefreshEnterSpotArrivals(originMapCapture);
                         SeamlessEnterSpotPlacer.RefreshEnterSpotArrivals(syncMap);
@@ -695,7 +703,7 @@ namespace RimExodus
                     // 一域，换天决策集中在激活图、广播全域执行；家园图不特殊，任何图都可作激活图）。
                     SeamlessWeatherClusterManager.BindMap(interiorMap);
                     tWeatherBind = timer?.Section() ?? 0;
-                    SeamlessNeighborRegistry.RegisterNeighborBidirectional(originMapCapture, mapParent, sourceWorldTileCapture, newWorldTile, hostOffset);
+                    SeamlessNeighborRegistry.RegisterNeighborBidirectional(originMapCapture, mapParent, sourceWorldTileCapture, newWorldTile, IntVec3.Zero);
                     tRegister = timer?.Section() ?? 0;
                     // 不刷新 originMapCapture 的 void——void 只看自己的多边形（不因邻居关系变化而变），
                     // 且原生图（家园等）的 void 在其生成链 genStep 389 已铺好；每次生成邻居都刷新
@@ -744,6 +752,11 @@ namespace RimExodus
             IntVec3? triggerCell, WorldObjectDef newParentDef)
         {
             var tile = target;
+            // 原生 POI/Settlement（含 RimQuickMap 等走 MapGenerator.GenerateMap 的原生图）在生成前
+            // 先按全部已存在相邻图拟合稳定原点并登记待定值；Map 组件创建后由
+            // MapGenerator.GenerateContentsIntoMap 前缀写入 SeamlessTileManager.tileOrigin，
+            // 保证在 392 SeamlessSeamOverride 等全部 genStep 之前就可用。
+            SeamlessMapOrigin.RegisterPending(target, SeamlessMapOrigin.ComputeNewMapOrigin(target, mapSize.x));
             GeneratingNativeSeamlessly = true;
             NeighborGenerationSourceTile = source;
             SetGenerationTrigger(triggerCell, map);
@@ -765,6 +778,7 @@ namespace RimExodus
             }
             finally
             {
+                SeamlessMapOrigin.ClearPending(target);
                 MapGenerationProgressUI.EndSyncOp();
                 GeneratingNativeSeamlessly = false;
                 NeighborGenerationSourceTile = PlanetTile.Invalid;
@@ -795,10 +809,12 @@ namespace RimExodus
         /// </summary>
         private static void EnsureNeighborRegistered(Map originMap, PlanetTile sourceWorldTile, Map existingMap, PlanetTile existingWorldTile)
         {
-            if (SeamlessTileRegistry.GetMapWorldTile(existingMap) != existingWorldTile) return;
-            if (!SeamlessMapTopology.TryOffset(sourceWorldTile, originMap.Size.x, existingWorldTile,
-                existingMap.Size.x, out var offset)) return;
             if (originMap == null || existingMap == null || originMap == existingMap) return;
+            if (SeamlessTileRegistry.GetMapWorldTile(existingMap) != existingWorldTile) return;
+            // 邻接资格只校验两图在世界网格/提供者规则上互为邻居；偏移不取逐对中点值，
+            // 由 RegisterNeighborBidirectional 写入稳定原点差 O(neighbor) - O(my)。
+            if (!SeamlessMapTopology.TryIdealOffset(sourceWorldTile, originMap.Size.x, existingWorldTile,
+                existingMap.Size.x, out _)) return;
 
             // 若已是直接邻居则无需补登记。
             if (SeamlessTileGraph.TryGetNeighborLink(originMap, existingMap, out _))
@@ -810,11 +826,10 @@ namespace RimExodus
                 Log.Message($"[RimExodus] EnsureNeighborRegistered: linking origin map {originMap.uniqueID}(wt={sourceWorldTile}) " +
                     $"with existing map {existingMap.uniqueID}(wt={existingWorldTile}) as direct neighbors.");
 
-            // 计算 offset（existing 相对 origin）。两端须在世界网格上互为邻居。
             var existingParent = existingMap.info.parent;
 
-            // 双向登记邻居表（复用 RegisterNeighborBidirectional 逻辑）。
-            SeamlessNeighborRegistry.RegisterNeighborBidirectional(originMap, existingParent, sourceWorldTile, existingWorldTile, offset);
+            // 双向登记邻居表（RegisterNeighborBidirectional 内部按稳定原点差写 link，双向互逆）。
+            SeamlessNeighborRegistry.RegisterNeighborBidirectional(originMap, existingParent, sourceWorldTile, existingWorldTile, IntVec3.Zero);
 
             // 补铺两端传送点（幂等）。
             SeamlessEnterSpotPlacer.PlaceEnterSpotsAllNeighbors(originMap, sourceWorldTile);
@@ -887,6 +902,7 @@ namespace RimExodus
         public override void MapRemoved()
         {
             base.MapRemoved();
+            SeamlessMapPlacement.Invalidate();
             // 几何进程缓存随图释放（2026-09 泄漏收口）：MapRemoved 是一切删图路径的公共收口
             // （滚动删除/主动 WorldObject.Destroy 连带删图/迁都/Dev，Game.DeinitAndRemoveMap 在
             // map.info.parent 仍可读时回调，Game.cs:766-770）；口袋/空间图返回 -1 自然早退。
