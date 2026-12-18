@@ -67,6 +67,15 @@
   <RimExodus_ThreatKeepaliveEntry>经纬度 {0} - {1}</RimExodus_ThreatKeepaliveEntry>
   <RimExodus_ThreatKeepaliveExplanation>以下地图当前存在活跃敌人（袭击者、被激怒的虫子、被唤醒的机械族、蹒跚怪猎群、敌对驻军），因此保持全速模拟，不降频、不自动休眠或滚动删除。最后一名敌人离开或死亡后不久，它们会恢复正常距离规则。\n\n可在 Mod 设置 → 地图滚动休眠（性能）中关闭“有活跃敌人的地图保持全速”。关闭前请阅读设置提示中的冻结和 Mod 兼容风险。\n\n{0}</RimExodus_ThreatKeepaliveExplanation>
 
+  <!-- 驯养动物保活告警（2026-12）：无人类殖民者、但有玩家阵营动物的地图；动物也算 pawn，故地图保持活跃/全速，殖民者栏不显示动物。 -->
+  <RimExodus_AnimalKeepaliveLabel>因驯养动物保持活跃的地图：{0}</RimExodus_AnimalKeepaliveLabel>
+  <RimExodus_AnimalKeepaliveEntry>经纬度 {0} - {1}：{2}</RimExodus_AnimalKeepaliveEntry>
+  <RimExodus_AnimalKeepaliveExplanation>以下地图没有人类殖民者，但仍有玩家阵营的驯养动物，因此地图保持活跃。最后一只动物离开或死亡后，这些地图会恢复正常距离规则。\n\n{0}</RimExodus_AnimalKeepaliveExplanation>
+
+  <!-- 世界图地块检查面板（选中无缝地块时显示，MapParent_SeamlessTile.GetInspectString）：空图为何仍活跃。 -->
+  <RimExodus_WorldTileAnimalReason>活跃：1 只驯养动物（{0}）</RimExodus_WorldTileAnimalReason>
+  <RimExodus_WorldTileAnimalReasonPlural>活跃：{0} 只驯养动物（{1}）</RimExodus_WorldTileAnimalReasonPlural>
+
   <!-- 前哨保留（2026-09）：有居住区的地图到删除距离时封存而非删除。 -->
   <RimExodus_SettingsPreserveHeader>前哨保留（封存而不删除）</RimExodus_SettingsPreserveHeader>
   <RimExodus_SettingsPreserveHeaderTip>你建造过的地图（以居住区为准）在离你太远时不再被删除，而是封存：居住区内的建筑、地板、屋顶与物资会被记录在案，地图本体从内存卸载；你再回来时地图重新生成，你的前哨会在其上原样重建。\n\n居住区就是原版的居住区（建造时自动扩展，也可以自己用画笔添加）。只有居住区内的东西会被保留——想保住什么（比如挖开的隧道）就画上居住区，不在乎的就别画。</RimExodus_SettingsPreserveHeaderTip>

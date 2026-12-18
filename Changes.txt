@@ -16,6 +16,8 @@ well, I guess, maybe, probably... yes? Honestly, creating RimWorld mods is somet
 未发布 / Unreleased
 - 修复开启高兼容性原版邻图渲染时，地图上边和右边可能出现半透明色带的问题。（@jessefjxm 报告，#10）
   Fixed translucent bands along the top and right edges of maps when high-compatibility vanilla neighbor rendering is enabled. (Reported by @jessefjxm, #10.)
+- 新增：没有人类殖民者、但仍有己方驯养动物的地图现在会显示告警说明其保持活跃的原因；点击告警可选中该图上存活的动物，动物全部离开或死亡后告警消失。在世界地图选中该地块时，检查面板也会显示同样的活跃原因。
+  Added an alert explaining why a map stays active when it has no colonists but still has your tamed animals; clicking it selects a living animal on that map, and the alert disappears once no animal remains. Selecting such a tile on the world map also shows the reason in the inspect pane.
 
 1.1.10（）
 - 使用 Vehicle Framework 时，较长载具跨图会优先走接缝内侧，减少下令后原地停住的情况。（@mafilonzo59 报告）

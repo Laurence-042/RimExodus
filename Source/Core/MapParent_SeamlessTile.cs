@@ -83,6 +83,24 @@ namespace RimExodus
         public override string Label => "RimExodus_SeamlessTileMap".Translate();
 
         /// <summary>
+        /// 世界地图选中本对象时左下检查面板的文本（世界图原生没有逐对象悬停提示路径，只在选中对象时
+        /// 调用 WorldObject.GetInspectString）。空图却保持活跃、且没有人类殖民者时追加
+        /// 活跃原因（如“活跃：1 只驯养动物（公老鼠 1）”，与 <see cref="Alert_AnimalKeepalive"/> 共用
+        /// 250 tick 快照）；无动物/有殖民者/休眠图保持 base 原样。只展示文本，不改 TileWorldIcons 颜色。
+        /// </summary>
+        public override string GetInspectString()
+        {
+            string text = base.GetInspectString();
+            // MapParent.Map => Current.Game.FindMap：菜单/未加载世界时不要触发 NRE（此时也不显示检查面板）。
+            if (Current.Game != null && AnimalKeepaliveCache.TryGetWorldTileReason(Map, out string reason))
+            {
+                if (!text.NullOrEmpty()) text += "\n";
+                text += reason;
+            }
+            return text;
+        }
+
+        /// <summary>
         /// 世界图状态标记（2026-08 真实形状填充版）：useDynamicDrawer=true（def），动态层每帧调
         /// 本方法 → 按本 tile 真实多边形顶点（WorldGrid.GetTileVertices，六/五边形各异）画向内收缩的
         /// 半透明填充，颜色按运行时状态（休眠灰/活跃有人橙/活跃无人蓝）。取代旧的固定六边形 PNG

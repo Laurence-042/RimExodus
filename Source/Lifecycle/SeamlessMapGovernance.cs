@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using RimWorld;
 using RimWorld.Planet;
 using Verse;
@@ -93,6 +94,57 @@ namespace RimExodus
                 if (pawns[i].Faction == player) return true;
             }
             return false;
+        }
+
+        /// <summary>
+        /// 图上是否有玩家阵营 humanlike（2026-12）。与 <see cref="HasPlayerPawn"/> 的区别：
+        /// 只算 Faction == OfPlayer 且 RaceProps.Humanlike 的 spawned pawn，不算玩家阵营动物。
+        /// 消费方 = Alert_AnimalKeepalive / AnimalKeepaliveCache：有人的图顶部殖民者栏可见，跳过不提示
+        /// "因驯养动物保持全速"。不改 HasPlayerPawn 的橙/保活口径。
+        /// </summary>
+        internal static bool HasPlayerColonist(Map map)
+        {
+            if (map == null || map.Disposed) return false;
+            var player = Faction.OfPlayerSilentFail;
+            if (player == null) return false;
+            var pawns = map.mapPawns?.AllPawnsSpawned;
+            if (pawns == null) return false;
+            for (int i = 0; i < pawns.Count; i++)
+            {
+                var pawn = pawns[i];
+                if (pawn.Faction == player && pawn.RaceProps.Humanlike) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 收集图上 **live** 的玩家阵营非 humanlike pawn（动物；口径 = Faction == OfPlayer &&
+        /// !RaceProps.Humanlike；只做 UI 告警与点击目标，不参与保活判定）。outAnimals 由调用方复用，
+        /// 进入时先清空。只收 Spawned && !Dead && Map == map 的 pawn：AllPawnsSpawned 可能残留/包含
+        /// 已死或已离开本图的 pawn，dead 不算动物、不得作为点击目标。
+        /// 无玩家派系/非 spawned/已死时为空。
+        /// </summary>
+        internal static void GetPlayerAnimals(Map map, List<Pawn> outAnimals)
+        {
+            outAnimals.Clear();
+            if (map == null || map.Disposed) return;
+            var player = Faction.OfPlayerSilentFail;
+            if (player == null) return;
+            var pawns = map.mapPawns?.AllPawnsSpawned;
+            if (pawns == null) return;
+            for (int i = 0; i < pawns.Count; i++)
+            {
+                var pawn = pawns[i];
+                if (pawn == null
+                    || !pawn.Spawned
+                    || pawn.Dead
+                    || pawn.Destroyed
+                    || pawn.Map != map)
+                {
+                    continue;
+                }
+                if (pawn.Faction == player && !pawn.RaceProps.Humanlike) outAnimals.Add(pawn);
+            }
         }
 
         /// <summary>

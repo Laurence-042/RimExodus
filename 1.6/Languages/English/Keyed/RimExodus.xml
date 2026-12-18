@@ -67,6 +67,15 @@ The map you are currently on and your home map are never deleted. Default: 3.</R
   <RimExodus_ThreatKeepaliveEntry>Long, Lat {0} - {1}</RimExodus_ThreatKeepaliveEntry>
   <RimExodus_ThreatKeepaliveExplanation>These maps currently have active enemies on them (raiders, angry insects, awakened mechanoids, shambler packs, hostile garrisons), so they stay at full speed, without throttling, automatic dormancy or rolling deletion. They return to the normal distance rules shortly after the last enemy leaves or dies.\n\nYou can turn off "Keep maps with active enemies at full speed" in Mod settings → Map rolling dormancy (performance). Read the setting's tooltip first for freezing and mod compatibility risks.\n\n{0}</RimExodus_ThreatKeepaliveExplanation>
 
+  <!-- Animal keepalive alert (2026-12): maps with no human colonists but at least one player-faction animal. Animals count as pawns, so these maps stay awake; the colonist bar does not show them. -->
+  <RimExodus_AnimalKeepaliveLabel>Maps kept active by tamed animals: {0}</RimExodus_AnimalKeepaliveLabel>
+  <RimExodus_AnimalKeepaliveEntry>Long, Lat {0} - {1}: {2}</RimExodus_AnimalKeepaliveEntry>
+  <RimExodus_AnimalKeepaliveExplanation>The maps below have no human colonists but still have player-faction tamed animals, so they remain active. Once the last animal leaves or dies, these maps return to normal distance rules.\n\n{0}</RimExodus_AnimalKeepaliveExplanation>
+
+  <!-- World map tile inspect pane (MapParent_SeamlessTile.GetInspectString, shown when the seamless tile is selected): why an otherwise empty tile stays active. -->
+  <RimExodus_WorldTileAnimalReason>Active: 1 tamed animal ({0})</RimExodus_WorldTileAnimalReason>
+  <RimExodus_WorldTileAnimalReasonPlural>Active: {0} tamed animals ({1})</RimExodus_WorldTileAnimalReasonPlural>
+
   <!-- Outpost preservation (2026-09): maps with a home area are archived instead of deleted. -->
   <RimExodus_SettingsPreserveHeader>Outpost preservation (archive instead of delete)</RimExodus_SettingsPreserveHeader>
   <RimExodus_SettingsPreserveHeaderTip>Maps you have built on (marked by a home area) are not deleted when they get too far away. Instead they are archived: your buildings, floors, roofs and stockpiles in the home area are recorded, the map itself is unloaded, and when you return the map is regenerated and your outpost is rebuilt on it.\n\nThe home area is the vanilla home zone (added automatically as you build, and you can paint more yourself). Only the home area is preserved - paint it over anything you want kept (e.g. mined tunnels), and keep it painted off anything you do not care about.</RimExodus_SettingsPreserveHeaderTip>
