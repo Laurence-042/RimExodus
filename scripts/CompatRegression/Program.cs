@@ -739,6 +739,50 @@ public static class Audit
             }
             CheckClick(-10.5f);
             CheckClick(-10.25f);
+            var settings = AccessTools.Field(typeof(RimExodus.RimExodusMod), "<Settings>k__BackingField");
+            var previousSettings = settings.GetValue(null);
+            var renderer = new RimExodus.SeamlessNativeRendering(game);
+            game.components.Add(renderer);
+            try
+            {
+                settings.SetValue(null, new RimExodus.RimExodusSettings { nativeNeighborRendering = true });
+                var plans = (List<RimExodus.Maps.MapRenderPlan>)AccessTools.Field(renderer.GetType(), "framePlans").GetValue(renderer)!;
+                var view = new CellRect(-32, 0, 64, 32);
+                plans.Add(new(target, Matrix4x4.identity, view));
+                Set(renderer, "plansFrame", Time.frameCount);
+                var soil = new TerrainDef { defName = "Soil" };
+                var hole = new TerrainDef { defName = "RimExodus_Void" };
+                void AddPlan(Map map)
+                {
+                    map.cellIndices = new CellIndices(map);
+                    map.terrainGrid = new TerrainGrid(map);
+                    Array.Fill(map.terrainGrid.topGrid, soil);
+                    plans.Add(new(map, Matrix4x4.Translate(new Vector3(-24.375f, 0, -0.25f)), view,
+                        new RimExodus.Maps.MapRenderOptions { BackgroundOrder = plans.Count }));
+                }
+                var point = new Vector3(-10.5f, 0, 12.875f);
+                bool Picks(Map expected) => RimExodus.SeamlessMapUtility.TryResolveMapPosition(point, target,
+                    out var hit, out var local) && hit == expected && local == new IntVec3(13, 0, 13);
+                AddPlan(surfaceMap);
+                AddPlan(source);
+                CheckClick(-10.5f);
+                CheckClick(-10.25f);
+                int index = source.cellIndices.CellToIndex(13, 13);
+                source.terrainGrid.topGrid[index] = hole;
+                check(Picks(surfaceMap), "front void exposes rear terrain in the same frame");
+                source.terrainGrid.topGrid[index] = soil;
+                plans.RemoveRange(1, 2);
+                check(!RimExodus.SeamlessMapUtility.TryResolveMapPosition(point, target, out _, out _),
+                    "a frame miss cannot pick a culled neighbor");
+                AddPlan(source);
+                AddPlan(surfaceMap);
+                check(Picks(surfaceMap), "reversing submitted views reverses the selected map");
+            }
+            finally
+            {
+                game.components.Remove(renderer);
+                settings.SetValue(null, previousSettings);
+            }
             var lines = PatchProcessor.GetOriginalInstructions(AccessTools.Method(typeof(Pawn_JobTracker), "DrawLinesBetweenTargets"));
             check(RimExodus.Patch_Pawn_JobTracker_DrawLinesBetweenTargets.Transpiler(lines)
                 .Count(i => (i.operand as MethodInfo)?.Name == "DisplayCenter") == 2,

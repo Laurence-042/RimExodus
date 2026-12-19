@@ -156,6 +156,8 @@ RimWorld 核心反编译位于 `C:\Users\Laure\Documents\workspace\rimworld\_ref
 
 ## 11. 渲染与效果
 
+- 高兼容性邻图按 `SeamlessNativeRendering` 的计划顺序设置 REF `BackgroundOrder`，聚焦图为 0，邻图从 1 递增。EH 先使用全部候选计划切分天色，再按视区筛选。拾取先查聚焦图实地形，再倒序使用已提交计划的浮点逆变换和源图实地形。帧收集前只复用同宿主上一帧，已提交计划未命中时不能再遍历邻接表。
+
 - 邻图渲染设置独立于 REF/legacy 模拟底层。高兼容性路径由 `SeamlessNativeRendering` 选择可见图、投影与凸边界，交给 REF `MapRuntime.Rendering`。不得重复调用 `MapUpdate`、组件 Update、CameraDriver.Update 或实际 CurrentMap setter，不在 RE 复制原版绘制层清单。两条路径互斥，切换时释放旧缓冲。
 - 高兼容性路径的帧宿主与 plan 集合在 REF `BeginFrame` 后固定到帧末。tick 内 `CurrentMap` 可以立即切换；实际相机在本帧提交前暂时回到原宿主的浮点 root/缩放，下一次 `CameraDriver.Update` 前恢复新图相机状态并使 `CurrentViewRect` 缓存失效。不得按 live `CurrentMap` 丢弃已收集 plan；计划收集时过滤当时已经停止的图，之后真实发生的 `MapUpdate` 取消或 Map 删除仍保持权威。旧版邻图渲染不接入这项帧级修复。
 

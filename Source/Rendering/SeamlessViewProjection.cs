@@ -48,16 +48,24 @@ namespace RimExodus
             local = position;
             cell = SeamlessMapUtility.MouseCell(position);
             if (!SeamlessSpatialQueries.Available(host)) return false;
-            var neighbors = SeamlessTileGraph.GetAllNeighbors(host);
-            for (int i = 0; i < neighbors.Count; i++)
+            var plans = SeamlessNativeRendering.FramePlans(host);
+            var neighbors = plans == null ? SeamlessTileGraph.GetAllNeighbors(host) : null;
+            // The host (plan 0) was checked by TryResolveMouse. Never fall through a frame
+            // miss to off-screen neighbors. Legacy rendering retains polygon ownership.
+            int count = plans != null ? plans.Count - 1 : neighbors.Count;
+            for (int i = 0; i < count; i++)
             {
-                var source = neighbors[i].map;
-                if (!SeamlessSpatialQueries.Available(source)
-                    || !TryProject(source, Vector3.zero, host, out var offset)) continue;
-                var point = position - offset;
+                var plan = plans?[count - i];
+                var source = plan?.Source ?? neighbors[i].map;
+                if (!SeamlessSpatialQueries.Available(source)) continue;
+                Vector3 point;
+                if (plan != null) point = plan.Transform.ToLocal(position);
+                else if (TryProject(source, Vector3.zero, host, out var offset)) point = position - offset;
+                else continue;
                 var candidate = SeamlessMapUtility.MouseCell(point);
                 if (!candidate.InBounds(source)) continue;
-                if (!SeamlessPolygonGeometry.ContainsPoint(SeamlessPolygonGeometry.BuildPolygonVertices(
+                if (plan != null ? !SeamlessMapUtility.HasTerrain(source, candidate)
+                    : !SeamlessPolygonGeometry.ContainsPoint(SeamlessPolygonGeometry.BuildPolygonVertices(
                         source.Tile, source.Size.x), source.Size.x, candidate)) continue;
                 map = source;
                 cell = candidate;

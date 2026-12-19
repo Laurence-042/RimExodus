@@ -23,6 +23,9 @@ namespace RimExodus
         internal static bool TryResolveNeighborCell(IntVec3 currentCell, Map currentMap, out Map targetMap, out IntVec3 targetLocalCell)
             => TryResolveMapPosition(currentCell.ToVector3Shifted(), currentMap, out targetMap, out targetLocalCell);
 
+        internal static bool HasTerrain(Map map, IntVec3 cell)
+            => map.terrainGrid?.TerrainAt(cell) is TerrainDef terrain && terrain.defName != "RimExodus_Void";
+
         internal static bool TryResolveMouse(Vector3 position, Map currentMap, out Map targetMap,
             out IntVec3 targetLocalCell, out Vector3 localPosition)
         {
@@ -32,9 +35,7 @@ namespace RimExodus
             targetLocalCell = currentCell;
             if (currentMap == null || currentMap.Disposed) return false;
 
-            if (currentCell.InBounds(currentMap)
-                && currentMap.terrainGrid?.TerrainAt(currentCell) is TerrainDef terrain
-                && terrain.defName != "RimExodus_Void")
+            if (currentCell.InBounds(currentMap) && HasTerrain(currentMap, currentCell))
                 return false;
 
             return SeamlessViewProjection.TryPickNeighbor(currentMap, position,

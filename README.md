@@ -274,6 +274,8 @@ sealed class MySeamlessMaps : SeamlessMapProvider
 
 `SeamlessViewProjection.TryProject` 的 `Vector3` 重载用于显示点，默认按共享边中点差做浮点平移。绘制格心时先在源图调用 `ToVector3Shifted()` 再投影。`IntVec3` 重载和邻接表偏移用于逻辑格。鼠标位置直接交给 `SeamlessMapUtility.TryResolveMapPosition`，不要提前取整。
 
+高兼容性渲染按整张地图叠放邻图。鼠标落在聚焦图的实地形上时，接口返回 `false`，由本图处理。在聚焦图界外或虚空处，按屏幕上从前到后的顺序查找第一张有实地形的邻图，包括多边形外的接缝格。前图地面会遮住后图物品，只有虚空或界外才会继续向后查找。旧版渲染仍按邻接顺序判断多边形归属。
+
 ### 接入第三方覆盖层
 
 在绘制计划中用 `OverlayFootprint` 提供源图局部凸轮廓。REF 默认裁切 X/Z 跨度均至少 17 格的可读平面三角分区，并保留任一轴超过半图的整图或长条规则；更小的自定义覆盖层可用 `OverlayClipSelector` 选择需要裁切的提交。

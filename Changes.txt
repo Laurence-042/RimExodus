@@ -14,6 +14,8 @@ If what you’re really asking is whether I’ll make more RimWorld mods in the 
 well, I guess, maybe, probably... yes? Honestly, creating RimWorld mods is sometimes even more fun than playing the game itself, and I do have some ideas for further utilizing the cross-map mechanics I developed for RimExodus. But don't get your hopes up too high; after all, I need to refocus on my own game development first. Even if it does get finished, it'll likely flop hard, and I'll just go back to being a corporate drone. Everyone knows how that life goes.
 
 未发布 / Unreleased
+- 修复开启高兼容性邻图渲染时，接缝处两张邻图的物品贴图相互穿插、点击可见物品却选中后方地图或选不中物品的问题。感谢 jessefjxm 反馈（#16）。
+  Fixed overlapping item sprites at map seams and clicks that targeted the map behind a visible item or missed it entirely when high-compatibility neighbor rendering was enabled. Thanks to jessefjxm for reporting this (#16).
 - 相邻地图现在对齐接缝中点，减少边界错位。跨图点选、右键下令、拖拽队形和瞄准会跟随画面中的实际位置。
   Neighboring maps now align at the midpoint of their shared edge to reduce visible gaps. Selection, right-click orders, formation dragging and aiming follow the displayed positions across map boundaries.
 - 更新 RimExodus 时请同时更新 RimExodus Framework，以便跨图时正确保留镜头位置和缩放。
