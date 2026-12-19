@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LanguageData>
   <!-- Seamless tile border zone: player cannot build within N cells of the polygon edge to prevent seam-stranding exploits. -->
-  <RimExodus_BorderNoBuild>Cannot build in the seamless tile border zone.</RimExodus_BorderNoBuild>
+  <RimExodus_BorderNoBuild>Cannot build in the charted area border zone.</RimExodus_BorderNoBuild>
 
   <!-- World object label of a seamless tile map (was hardcoded English in C#, so DefInjected could not reach it). -->
-  <RimExodus_SeamlessTileMap>Seamless Tile Map</RimExodus_SeamlessTileMap>
+  <RimExodus_SeamlessTileMap>Charted Area</RimExodus_SeamlessTileMap>
 
   <!-- Settlement trader dialog (2026-08 seamless settlement access). -->
   <RimExodus_TalkToSettlementTrader>Talk to {0}</RimExodus_TalkToSettlementTrader>
@@ -215,18 +215,18 @@ Default: ON.</RimExodus_SettingsRegenSnapshotTip>
   <RimExodus_SnapshotPurged>Deleted stored terrain snapshots on {0} map(s). They disappear from the savefile on the next save.</RimExodus_SnapshotPurged>
   <RimExodus_UninstallRestoreButton>Restore vanilla compatibility (before uninstalling)</RimExodus_UninstallRestoreButton>
   <RimExodus_UninstallRestoreButtonTip>One-time action. Prepares the current savegame so RimExodus can be safely removed:
-- Seamless tile maps are deleted (revisiting regenerates them in vanilla).
+- Charted areas are deleted (revisiting regenerates them in vanilla).
 - Home and other native maps keep everything: seam void terrain is restored from snapshots (rocks and roofs too), teleport spots and seam link objects are removed.
 - Run this, then SAVE, then uninstall the mod.
 
 Removing the mod without running this leaves broken references (red errors and unusable maps).</RimExodus_UninstallRestoreButtonTip>
   <RimExodus_UninstallRestoreConfirm>Restore vanilla compatibility now?
 
-All seamless tile maps will be deleted - evacuate your colonists from them first (anything left there is lost). Home maps are kept and restored in place.
+All charted area maps will be deleted - evacuate your colonists from them first (anything left there is lost). Home maps are kept and restored in place.
 
 Afterwards, save the game immediately; the save will then work without RimExodus.</RimExodus_UninstallRestoreConfirm>
   <RimExodus_UninstallRestoreBlockedGenerating>A map is still being generated. Wait a few seconds and try again.</RimExodus_UninstallRestoreBlockedGenerating>
-  <RimExodus_UninstallRestoreBlockedPawns>Player pawns are still on seamless tile maps (tile positions: {0}).
+  <RimExodus_UninstallRestoreBlockedPawns>Player pawns are still on charted area maps (tile positions: {0}).
 
 Bring everyone home (or to a native map) first - everything on deleted tile maps is lost.</RimExodus_UninstallRestoreBlockedPawns>
   <RimExodus_UninstallRestoreDone>Vanilla compatibility restored: {0} map(s) restored from snapshots, {1} map(s) restored by border-copy (no snapshot).
