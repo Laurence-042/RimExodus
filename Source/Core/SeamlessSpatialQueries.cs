@@ -26,9 +26,16 @@ namespace RimExodus
         {
             if (!Available(reference)) return null;
             var entries = new List<MapCellPlacement> { Placement(reference, IntVec3.Zero) };
-            foreach (var neighbor in SeamlessTileGraph.GetAllNeighbors(reference))
+            // 邻图按绘制顺序的逆序登记：接缝拐角同一格同时落在两张邻图多边形内时，
+            // MapCellSpace.TryResolve 取首个命中，逆序即得到后画（屏幕上层）的那张图。
+            // 参考图仍在最前，保持“当前图优先”的归属规则。
+            var neighbors = SeamlessTileGraph.GetAllNeighbors(reference);
+            for (var i = neighbors.Count - 1; i >= 0; i--)
+            {
+                var neighbor = neighbors[i];
                 if (Available(neighbor.map) && SeamlessViewProjection.TryProject(neighbor.map, IntVec3.Zero, reference, out var origin))
                     entries.Add(Placement(neighbor.map, origin));
+            }
             return new MapCellSpace(reference, entries);
         }
         private static MapCellPlacement Placement(Map map, IntVec3 origin)
