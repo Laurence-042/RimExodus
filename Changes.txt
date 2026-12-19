@@ -14,6 +14,8 @@ If what you’re really asking is whether I’ll make more RimWorld mods in the 
 well, I guess, maybe, probably... yes? Honestly, creating RimWorld mods is sometimes even more fun than playing the game itself, and I do have some ideas for further utilizing the cross-map mechanics I developed for RimExodus. But don't get your hopes up too high; after all, I need to refocus on my own game development first. Even if it does get finished, it'll likely flop hard, and I'll just go back to being a corporate drone. Everyone knows how that life goes.
 
 未发布 / Unreleased
+- 相邻地图现在对齐接缝中点，减少边界错位。跨图点选、右键下令、拖拽队形和瞄准会跟随画面中的实际位置。
+  Neighboring maps now align at the midpoint of their shared edge to reduce visible gaps. Selection, right-click orders, formation dragging and aiming follow the displayed positions across map boundaries.
 - 更新 RimExodus 时请同时更新 RimExodus Framework，以便跨图时正确保留镜头位置和缩放。
   Update RimExodus Framework alongside RimExodus so the camera retains its position and zoom when switching maps.
 - 修复了选中邻图物体或使用 Perspective Shift 跨缝时镜头可能轻微跳动的问题。点击左侧或下方邻图时，选择物体、下达右键命令和瞄准也不再因坐标取整而偏一格。（感谢 @jessefjxm 在 PR #11 中提供对比截图和测试数据。）

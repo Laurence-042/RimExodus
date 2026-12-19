@@ -19,60 +19,41 @@ namespace RimExodus
     /// ③ <see cref="Patch_PawnRenderUtility_CrossMapAim"/>——瞄准角用 focusTarg.Thing.DrawPos
     ///    （目标图本地坐标）求差，跨图时枪口方向/角度错误；ref-Prefix 在 DrawEquipmentAiming
     ///    消费端改参修正（**勿再走 transpiler**——Mono DMD 产出非法 IL，见该类注释）。
-    /// 全部换算为统一坐标（DrawPos + offset，与弹道/渲染同系）。
+    /// 显示点按目标图投影，弹道与命中仍按逻辑格计算。
     /// </summary>
     [HarmonyPatch(typeof(Pawn_JobTracker), nameof(Pawn_JobTracker.DrawLinesBetweenTargets))]
     public static class Patch_Pawn_JobTracker_DrawLinesBetweenTargets
     {
-        public sealed class State
+        // 原版读取两次 curJob.targetA.CenterVector3，分别作为当前线终点和队列首段起点。
+        // 仅替换这两个绘制结果，不把浮点位置写回 Job 或改变队列目标。
+        public static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {
-            public Job job;
-            public LocalTargetInfo originalTarget;
-            public bool replacedCellTarget;
-            public bool restored;
-        }
-
-        private static void Restore(State state)
-        {
-            if (state == null || state.restored) return;
-            if (state.replacedCellTarget && state.job != null)
-                state.job.targetA = state.originalTarget;
-            state.restored = true;
-        }
-
-        /// <summary>
-        /// 场景 A（邻图 pawn 被选中）：原版按其本图坐标画线，在当前视图是错位线——Prefix 接管，
-        /// 起点与目标全部 +offset 重画（简化克隆：curJob.targetA）。
-        /// 场景 B（本图 pawn、目标在邻图）由 Postfix 补画（见下）。
-        /// </summary>
-        public static bool Prefix(Pawn_JobTracker __instance, Pawn ___pawn, out State __state)
-        {
-            __state = null;
-            var pawn = ___pawn;
-            if (pawn?.Map == null) return true;
-
-            // Cell-only targets carry no Map in LocalTargetInfo. For a pawn on the focused map vanilla
-            // therefore draws targetA as though it belonged to that map. Temporarily substitute the
-            // unified cell while the vanilla routine draws its current target, then
-            // restore the real job target in Postfix. Thing targets keep the vanilla Map guard and are
-            // supplemented below, because replacing a Thing with a cell would lose its exact DrawPos.
-            if (pawn.Map == Find.CurrentMap)
+            var job = AccessTools.Field(typeof(Pawn_JobTracker), "curJob");
+            var target = AccessTools.Field(typeof(Job), nameof(Job.targetA));
+            var center = AccessTools.PropertyGetter(typeof(LocalTargetInfo), nameof(LocalTargetInfo.CenterVector3));
+            var pawn = AccessTools.Field(typeof(Pawn_JobTracker), "pawn");
+            var project = AccessTools.Method(typeof(Patch_Pawn_JobTracker_DrawLinesBetweenTargets), nameof(DisplayCenter));
+            var code = new List<CodeInstruction>(instructions);
+            for (int i = 0; i < code.Count; i++)
             {
-                var currentJob = __instance.curJob;
-                if (currentJob?.targetA.IsValid == true && !currentJob.targetA.HasThing
-                    && SeamlessCrossMapCellTarget.TryGetUnifiedTarget(pawn, pawn.CurrentEffectiveVerb,
-                        currentJob.targetA, out var unified))
-                {
-                    __state = new State
-                    {
-                        job = currentJob,
-                        originalTarget = currentJob.targetA,
-                        replacedCellTarget = true
-                    };
-                    currentJob.targetA = new LocalTargetInfo(unified.ToIntVec3());
-                }
-                return true;
+                yield return code[i];
+                if (i < 2 || !code[i].Calls(center) || !Equals(code[i - 1].operand, target)
+                    || !Equals(code[i - 2].operand, job)) continue;
+                yield return new CodeInstruction(System.Reflection.Emit.OpCodes.Ldarg_0);
+                yield return new CodeInstruction(System.Reflection.Emit.OpCodes.Ldfld, pawn);
+                yield return new CodeInstruction(System.Reflection.Emit.OpCodes.Call, project);
             }
+        }
+
+        private static Vector3 DisplayCenter(Vector3 original, Pawn pawn)
+            => pawn.CurJob is { } job && !job.targetA.HasThing
+                && SeamlessCrossMapCellTarget.TryGetDisplayTarget(pawn, pawn.CurrentEffectiveVerb,
+                    job.targetA, Find.CurrentMap, out var point) ? point : original;
+
+        public static bool Prefix(Pawn_JobTracker __instance, Pawn ___pawn)
+        {
+            var pawn = ___pawn;
+            if (pawn?.Map == null || pawn.Map == Find.CurrentMap) return true;
 
             if (!SeamlessViewProjection.TryProject(pawn.Map, Vector3.zero, Find.CurrentMap, out var offsetV)) return true;
             var a = (pawn.pather.curPath != null
@@ -81,10 +62,9 @@ namespace RimExodus
             var job = __instance.curJob;
             if (job?.targetA.IsValid == true)
             {
-                var target = job.targetA.CenterVector3;
-                if (SeamlessCrossMapCellTarget.TryGetUnifiedTarget(pawn, pawn.CurrentEffectiveVerb,
-                        job.targetA, out var unified)) target = unified;
-                GenDraw.DrawLineBetween(a, target + offsetV, AltitudeLayer.Item.AltitudeFor());
+                if (!SeamlessCrossMapCellTarget.TryGetDisplayTarget(pawn, pawn.CurrentEffectiveVerb,
+                        job.targetA, Find.CurrentMap, out var target)) target = job.targetA.CenterVector3 + offsetV;
+                GenDraw.DrawLineBetween(a, target, AltitudeLayer.Item.AltitudeFor());
             }
             return false; // 原版画线在其本图坐标系，当前视图下错位，不采用
         }
@@ -96,17 +76,15 @@ namespace RimExodus
         /// 从不画持续目标标记（CurTargetingColor 红色脉冲材质仅瞄准 UI 期使用；曾对跨图攻击持续画
         /// DrawTargetHighlightWithLayer 造成"指示线末端红色闪烁圆圈"的非原版表现，已删，勿回退）。
         /// </summary>
-        public static void Postfix(Pawn ___pawn, State __state)
+        public static void Postfix(Pawn ___pawn)
         {
-            Restore(__state);
-
             var pawn = ___pawn;
             if (pawn?.Map == null || pawn.Map != Find.CurrentMap) return;
 
             var job = pawn.CurJob;
-            if ((__state == null || !__state.replacedCellTarget) && job != null && job.targetA.IsValid
-                && SeamlessCrossMapCellTarget.TryGetUnifiedTarget(pawn, pawn.CurrentEffectiveVerb,
-                    job.targetA, out var unified))
+            if (job != null && job.targetA.HasThing
+                && SeamlessCrossMapCellTarget.TryGetDisplayTarget(pawn, pawn.CurrentEffectiveVerb,
+                    job.targetA, Find.CurrentMap, out var unified))
             {
                 var a = pawn.pather.curPath != null
                     ? pawn.pather.Destination.CenterVector3
@@ -128,12 +106,6 @@ namespace RimExodus
             }
         }
 
-        /// <summary>Job is persistent state; restore it even when vanilla or another patch throws.</summary>
-        public static Exception Finalizer(Exception __exception, State __state)
-        {
-            Restore(__state);
-            return __exception;
-        }
     }
 
     /// <summary>
@@ -192,8 +164,8 @@ namespace RimExodus
             var verb = VerbRef(__instance);
             var caster = verb?.Caster;
             var focusTarg = FocusTargRef(__instance);
-            if (!SeamlessCrossMapCellTarget.TryGetUnifiedTarget(caster, verb, focusTarg,
-                    out var unifiedCenter)) return;
+            if (!SeamlessCrossMapCellTarget.TryGetDisplayTarget(caster, verb, focusTarg,
+                    caster?.Map, out var unifiedCenter)) return;
             var casterCenter = caster.DrawPos;
             var dir = unifiedCenter - casterCenter;
             dir.y = 0f;
@@ -215,7 +187,7 @@ namespace RimExodus
 
             if (AimLineMoteRef(__instance) is MoteDualAttached lineMote)
             {
-                var targetCell = unifiedCenter.ToIntVec3();
+                var targetCell = SeamlessMapUtility.MouseCell(unifiedCenter);
                 lineMote.UpdateTargets(caster, new TargetInfo(targetCell, caster.Map),
                     Vector3.zero, unifiedCenter - targetCell.ToVector3Shifted());
             }
@@ -271,8 +243,8 @@ namespace RimExodus
 
             var busy = pawn.stances?.curStance as Stance_Busy;
             if (busy == null || !busy.focusTarg.IsValid
-                || !SeamlessCrossMapCellTarget.TryGetUnifiedTarget(pawn, busy.verb,
-                    busy.focusTarg, out var unified)) return true;
+                || !SeamlessCrossMapCellTarget.TryGetDisplayTarget(pawn, busy.verb,
+                    busy.focusTarg, pawn.Map, out var unified)) return true;
             var correctAngle = (unified - pawn.DrawPos).AngleFlat();
             if (!SeamlessViewProjection.TryProject(pawn.Map, pawn.DrawPos, Find.CurrentMap, out var projectedPawn))
             {

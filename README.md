@@ -272,6 +272,8 @@ sealed class MySeamlessMaps : SeamlessMapProvider
 
 已有两张地图时，调用 `SeamlessTileGraph.TryGetNeighborLink(source, target, out info)` 查活跃直邻和偏移，或用 `GetAllNeighbors(source)` 枚举。完整地块地址从 `info.map.Tile` 读取，旧整数邻接查询按来源图所在层查找，全局整数查询查根地表。REF `MapRuntime.Current.Spatial.TryCapture("RimExodus.SeamlessWorld", map, out space)` 提供跨图格子投影和归属。
 
+`SeamlessViewProjection.TryProject` 的 `Vector3` 重载用于显示点，默认按共享边中点差做浮点平移。绘制格心时先在源图调用 `ToVector3Shifted()` 再投影。`IntVec3` 重载和邻接表偏移用于逻辑格。鼠标位置直接交给 `SeamlessMapUtility.TryResolveMapPosition`，不要提前取整。
+
 ### 接入第三方覆盖层
 
 在绘制计划中用 `OverlayFootprint` 提供源图局部凸轮廓。REF 默认裁切 X/Z 跨度均至少 17 格的可读平面三角分区，并保留任一轴超过半图的整图或长条规则；更小的自定义覆盖层可用 `OverlayClipSelector` 选择需要裁切的提交。

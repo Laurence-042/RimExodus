@@ -39,22 +39,29 @@ namespace RimExodus
 #if RIMWORLD_1_7
             if (SeamlessEndlessHorizonCompat.TryDrawClippers(map, DrawExpandedClippers)) return false;
 #endif
-            var footprints = SeamlessTileRegistry.GetNeighborFootprints(map);
-            if (footprints.Count == 0)
-            {
-                return true;
-            }
-
-            DrawClippersWithFootprintHoles(map, footprints);
+            CollectFootprints(map);
+            if (footprintRectBuffer.Count == 0) return true;
+            DrawClippersWithFootprintHoles(map);
             return false;
         }
 
 #if RIMWORLD_1_7
         private static void DrawExpandedClippers(Map map, int padding)
-            => DrawClippersWithFootprintHoles(map, SeamlessTileRegistry.GetNeighborFootprints(map), padding);
+        {
+            CollectFootprints(map);
+            DrawClippersWithFootprintHoles(map, padding);
+        }
 #endif
 
-        private static void DrawClippersWithFootprintHoles(Map map, List<CellRect> footprints, int padding = 0)
+        private static void CollectFootprints(Map map)
+        {
+            footprintRectBuffer.Clear();
+            foreach (var neighbor in SeamlessTileGraph.GetAllNeighbors(map))
+                if (SeamlessViewProjection.TryProject(neighbor.map, Vector3.zero, map, out var offset))
+                    footprintRectBuffer.Add(new Rect(offset.x, offset.z, neighbor.map.Size.x, neighbor.map.Size.z));
+        }
+
+        private static void DrawClippersWithFootprintHoles(Map map, int padding = 0)
         {
             var size = map.Size;
             var halfVerticalWidth = VerticalClipWidth / 2f + padding;
@@ -67,16 +74,6 @@ namespace RimExodus
                 horizontalCenter + halfVerticalWidth, -padding));
             clipRectBuffer.Add(Rect.MinMaxRect(horizontalCenter - halfVerticalWidth, size.z + padding,
                 horizontalCenter + halfVerticalWidth, size.z + ClipSize + padding));
-
-            footprintRectBuffer.Clear();
-            foreach (var footprint in footprints)
-            {
-                footprintRectBuffer.Add(new Rect(
-                    footprint.minX,
-                    footprint.minZ,
-                    footprint.Width,
-                    footprint.Height));
-            }
 
             foreach (var clipRect in clipRectBuffer)
             {

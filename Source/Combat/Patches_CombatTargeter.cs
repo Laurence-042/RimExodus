@@ -156,8 +156,10 @@ namespace RimExodus
             if (thing == null)
             {
                 var source = TargetingSourceField?.GetValue(Find.Targeter) as ITargetingSource;
-                if (!SeamlessCrossMapCellTarget.TryResolve(source?.GetVerb, targ, out _, out var unified)) return true;
-                Graphics.DrawMesh(MeshPool.plane10, unified.ToVector3ShiftedWithAltitude(AltitudeLayer.Building),
+                if (!SeamlessCrossMapCellTarget.TryResolve(source?.GetVerb, targ, out var link, out var unified)
+                    || !SeamlessViewProjection.TryProject(link.target, SeamlessCombatCoords.ToTargetLocal(unified, link)
+                        .ToVector3ShiftedWithAltitude(AltitudeLayer.Building), viewMap, out var center)) return true;
+                Graphics.DrawMesh(MeshPool.plane10, center,
                     Quaternion.identity, GenDraw.CurTargetingMat, 0);
                 return false;
             }
@@ -181,12 +183,13 @@ namespace RimExodus
         public static void Prefix(ref Vector3 c)
         {
             var source = TargetingSourceField?.GetValue(Find.Targeter) as ITargetingSource;
-            var local = IntVec3.FromVector3(c);
+            var local = SeamlessMapUtility.MouseCell(c);
             if (SeamlessCrossMapCellTarget.TryResolve(source?.GetVerb, new LocalTargetInfo(local),
-                    out _, out var unified))
+                    out var link, out var unified))
             {
-                var offset = c - local.ToVector3Shifted();
-                c = unified.ToVector3Shifted() + offset;
+                var point = SeamlessCombatCoords.ToTargetLocal(unified, link).ToVector3() + (c - local.ToVector3());
+                if (SeamlessViewProjection.TryProject(link.target, point, Find.CurrentMap, out var projected))
+                    c = projected;
             }
         }
     }

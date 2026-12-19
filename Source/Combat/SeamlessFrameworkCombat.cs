@@ -88,6 +88,15 @@ namespace RimExodus
             if (!SeamlessFramework.Enabled) return LegacySeamlessCrossMapCellTarget.TryResolveCurrent(target, out link, out unified);
             return Convert(MapCombatCellTargets.TryResolveCurrent(target, out var shared, out unified), shared, out link);
         }
+        internal static bool TryGetDisplayTarget(Thing caster, Verb verb, LocalTargetInfo target, Map view, out Vector3 point)
+        {
+            point = default;
+            if (!TryResolve(caster, verb, target, out var link, out var cell)) return false;
+            var local = target.HasThing ? target.Thing.TrueCenter()
+                : SeamlessCombatCoords.ToTargetLocal(cell, link).ToVector3Shifted();
+            return SeamlessViewProjection.TryProject(link.target, local, view, out point);
+        }
+
         public static bool TryGetUnifiedTarget(Thing caster, Verb verb, LocalTargetInfo target, out Vector3 unified)
             => SeamlessFramework.Enabled ? MapCombatCellTargets.TryGetUnifiedTarget(caster, verb, target, out unified)
                 : LegacySeamlessCrossMapCellTarget.TryGetUnifiedTarget(caster, verb, target, out unified);

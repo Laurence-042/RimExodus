@@ -320,21 +320,19 @@ namespace RimExodus
             var original = AccessTools.PropertyGetter(typeof(Thing), nameof(Thing.PositionHeld));
             var shim = AccessTools.Method(typeof(SeamlessReplayContext),
                 nameof(SeamlessReplayContext.PositionHeldForRevalidate));
-            var replaced = 0;
-            foreach (var ci in instructions)
+            var center = AccessTools.Method(typeof(IntVec3), nameof(IntVec3.ToVector3Shifted));
+            var code = new List<CodeInstruction>(instructions);
+            int start = code.FindIndex(c => c.Calls(original));
+            int end = code.FindIndex(start + 1, c => c.Calls(center));
+            if (start < 0 || end < 0 || end > start + 3 || code.FindLastIndex(c => c.Calls(original)) != start)
             {
-                if (ci.Calls(original))
-                {
-                    // 原调用点可能是 callvirt（实例 getter）——替换目标为静态方法，opcode 必须归一为 call。
-                    ci.opcode = OpCodes.Call;
-                    ci.operand = shim;
-                    replaced++;
-                }
-                yield return ci;
+                Log.Error("[RimExodus] FloatMenuMap.StillValid: missing PositionHeld.ToVector3Shifted anchor.");
+                return code;
             }
-            if (replaced != 1)
-                Log.Error($"[RimExodus] FloatMenuMap.StillValid PositionHeld anchor count = {replaced} (expected 1); "
-                    + "open-menu revalidation may mismatch for neighbor-map targets.");
+            // Keep the Thing below its original PositionHeld.ToVector3Shifted() expression.
+            code.Insert(end + 1, new CodeInstruction(OpCodes.Call, shim));
+            code.Insert(start, new CodeInstruction(OpCodes.Dup).MoveLabelsFrom(code[start]));
+            return code;
         }
     }
 }

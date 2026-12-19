@@ -714,6 +714,42 @@ public static class Audit
             provider.Offset = new IntVec3(100, 0, 0);
             check(!edges(source.Tile, 32)[1].Destination.Valid && !edges(target.Tile, 32)[3].Destination.Valid
                 && !(bool)tryOffset.Invoke(null, connection)!, "a misaligned reciprocal edge is closed at both ends and cannot link");
+            // Two cursor positions in the same negative host cell straddle a source grid line.
+            provider.Offset = new IntVec3(24, 0, 0);
+            provider.Fractional = true;
+            RimExodus.SeamlessPolygonGeometry.ClearAllCaches();
+            source.GetComponent<RimExodus.SeamlessTileManager>().SetNeighbor(1, target.Parent, provider.Offset);
+            target.GetComponent<RimExodus.SeamlessTileManager>().SetNeighbor(0, source.Parent, -provider.Offset);
+            var mid = new Vector3(28.375f, 0, 16.25f);
+            check(RimExodus.SeamlessViewProjection.TryProject(source, mid, target, out var mapped)
+                && mapped == new Vector3(4, 0, 16)
+                && RimExodus.SeamlessViewProjection.TryProject(target, mapped, source, out var back) && back == mid
+                && RimExodus.SeamlessViewProjection.TryProject(source, IntVec3.Zero, target, out var discrete)
+                && discrete == -provider.Offset, "continuous edge midpoints coincide while logical offsets stay integral");
+            void CheckClick(float x)
+            {
+                var input = new Vector3(x, 0, 12.875f);
+                var expected = new Vector3(x + 24.375f, 0, 13.125f);
+                var args = new object[] { input, target, null, null, null };
+                check((bool)mouse.Invoke(null, args)! && args[2] == source
+                    && (IntVec3)args[3] == new IntVec3(Mathf.FloorToInt(expected.x), 0, 13)
+                    && (Vector3)args[4] == expected
+                    && RimExodus.SeamlessViewProjection.TryProject(source, expected, target, out var screen)
+                    && screen == input, $"mouse {x} is inverse-projected before flooring");
+            }
+            CheckClick(-10.5f);
+            CheckClick(-10.25f);
+            var lines = PatchProcessor.GetOriginalInstructions(AccessTools.Method(typeof(Pawn_JobTracker), "DrawLinesBetweenTargets"));
+            check(RimExodus.Patch_Pawn_JobTracker_DrawLinesBetweenTargets.Transpiler(lines)
+                .Count(i => (i.operand as MethodInfo)?.Name == "DisplayCenter") == 2,
+                "current target and first queued line share the projected endpoint");
+            var drag = PatchProcessor.GetOriginalInstructions(AccessTools.Method(typeof(MultiPawnGotoController), "ProcessInputEvents"));
+            check(RimExodus.Patch_MultiPawnGotoController_Input.Transpiler(drag)
+                .Count(i => (i.operand as MethodInfo)?.DeclaringType == typeof(RimExodus.Patch_MultiPawnGotoController_Input)) == 2,
+                "formation drag resolves both cursor and bounds in the target frame");
+            provider.Fractional = false;
+            source.GetComponent<RimExodus.SeamlessTileManager>().SetNeighbor(1, target.Parent, provider.Offset);
+            target.GetComponent<RimExodus.SeamlessTileManager>().SetNeighbor(0, source.Parent, -provider.Offset);
             if (checkHorizon || checkHexMap != null)
             {
                 provider.Offset = new IntVec3(24, 0, 0);
@@ -734,19 +770,22 @@ public static class Audit
     {
         internal IntVec3 Offset = new IntVec3(24, 0, 0);
         internal bool Hexagonal;
+        internal bool Fractional;
 
         public override bool Accepts(PlanetTile tile, MapParent parent) => true;
         public override WorldObjectDef GetMapParentDef(PlanetTile tile) => null!;
         public override IReadOnlyList<Vector2> GetFootprint(PlanetTile tile, int mapSize)
-            => Hexagonal
+            => Fractional && tile.tileId == 0
+                ? new[] { new Vector2(4, 4), new Vector2(28.375f, 4.25f), new Vector2(28.375f, 28.25f), new Vector2(4, 28) }
+                : Hexagonal
                 ? new[] { new Vector2(4, 10), new Vector2(16, 4), new Vector2(28, 10), new Vector2(28, 22), new Vector2(16, 28), new Vector2(4, 22) }
                 : new[] { new Vector2(4, 4), new Vector2(28, 4), new Vector2(28, 28), new Vector2(4, 28) };
 
         public override RimExodus.SeamlessMapEdge GetEdge(PlanetTile tile, int edge, PlanetTile nativeNeighbor)
             => (tile.tileId, edge) switch
             {
-                (0, 1) => new RimExodus.SeamlessMapEdge(new PlanetTile(1, tile.Layer), Offset),
-                (1, 3) => new RimExodus.SeamlessMapEdge(new PlanetTile(0, tile.Layer), -Offset),
+                (0, 1) => new RimExodus.SeamlessMapEdge(new PlanetTile(1, tile.Layer), Fractional ? null : Offset),
+                (1, 3) => new RimExodus.SeamlessMapEdge(new PlanetTile(0, tile.Layer), Fractional ? null : -Offset),
                 _ => default
             };
     }

@@ -15,11 +15,12 @@ namespace RimExodus
     /// </summary>
     public static class SeamlessTileGraph
     {
-        /// <summary>邻居查询结果：邻居 Map + 该邻居相对当前地图的偏移（绘制/坐标转换用）。</summary>
+        /// <summary>邻居查询结果：邻居 Map 与逻辑格偏移。显示点通过 SeamlessViewProjection 换算。</summary>
         public struct NeighborInfo
         {
             public Map map;
             public IntVec3 offset;
+            internal NeighborLink link;
             /// <summary>Tile index on the neighbor's layer.</summary>
             public int worldTile;
         }
@@ -85,6 +86,7 @@ namespace RimExodus
             info = new NeighborInfo
             {
                 map = neighborMap,
+                link = link,
                 offset = link.offset,
                 worldTile = link.worldTile
             };

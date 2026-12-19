@@ -358,7 +358,7 @@ namespace RimExodus
 
     /// <summary>
     /// 一条直接邻居连接：邻居地块引用 + 该邻居相对本地块的偏移 + 对应世界邻居 tile。
-    /// 偏移语义：邻居本地坐标 + offset = 本地块坐标系的坐标（绘制邻居内容时平移用）。
+    /// 邻居本地格 + offset = 本地块逻辑格。绘制使用未取整的共享边中点差。
     /// neighbor 类型为 MapParent 基类，可容纳原生 parent 地图（如家园 Settlement）和无缝地块 MapParent_SeamlessTile。
     /// worldTile 是来源图所在层内的邻居编号，完整地址可从 neighbor.Tile 读取。
     /// </summary>
@@ -372,6 +372,9 @@ namespace RimExodus
 
         /// <summary>邻居相对本地块的偏移（邻居本地 → 本地块）。</summary>
         public IntVec3 offset;
+
+        // 随邻接重登记失效，读档后从两端实际轮廓重建，不入档。
+        internal Vector3? displayOffset;
 
         public NeighborLink() { }
 

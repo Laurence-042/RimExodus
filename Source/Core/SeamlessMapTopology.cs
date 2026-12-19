@@ -28,7 +28,7 @@ namespace RimExodus
                 if (!edge.Destination.Valid) continue;
                 var destination = edge.Destination;
                 int destinationSize = Find.WorldObjects.MapParentAt(destination)?.Map?.Size.x ?? mapSize;
-                if (!TryResolveOffset(key, mapSize, described, destination, destinationSize, out _))
+                if (!TryResolveOffset(key, mapSize, described, destination, destinationSize, out _, out _))
                     edges[i] = default;
             }
             return edges;
@@ -104,13 +104,23 @@ namespace RimExodus
         {
             offset = IntVec3.Zero;
             if (!source.Valid || !target.Valid || source == target) return false;
-            return TryResolveOffset(source, sourceSize, DescribeEdges(source, sourceSize), target, targetSize, out offset);
+            return TryResolveOffset(source, sourceSize, DescribeEdges(source, sourceSize), target, targetSize, out offset, out _);
+        }
+
+        internal static Vector3 DisplayOffset(Map host, Map neighbor, IntVec3 registered)
+        {
+            var tile = host.Tile;
+            var size = host.Size.x;
+            // 旧档或第三方显式登记与当前几何不匹配时，保留实际接线，避免换一套邻接关系。
+            return TryResolveOffset(tile, size, DescribeEdges(tile, size), neighbor.Tile, neighbor.Size.x,
+                out var logical, out var display) && logical == registered ? display : registered.ToVector3();
         }
 
         private static bool TryResolveOffset(PlanetTile source, int sourceSize, IReadOnlyList<SeamlessMapEdge> sourceEdges,
-            PlanetTile target, int targetSize, out IntVec3 offset)
+            PlanetTile target, int targetSize, out IntVec3 offset, out Vector3 display)
         {
             offset = IntVec3.Zero;
+            display = default;
             var sourceEdge = FindEdge(sourceEdges, target);
             if (sourceEdge < 0) return false;
             var targetEdges = DescribeEdges(target, targetSize);
@@ -130,10 +140,12 @@ namespace RimExodus
                 if (translation.y != 0 || (delta - new Vector2(translation.x, translation.z)).sqrMagnitude > 4f)
                     return false;
                 offset = translation;
+                display = translation.ToVector3();
             }
             else
             {
                 offset = new IntVec3(Mathf.RoundToInt(delta.x), 0, Mathf.RoundToInt(delta.y));
+                display = delta.ToVector3();
             }
             return true;
         }

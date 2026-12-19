@@ -176,22 +176,23 @@ namespace RimExodus
             {
                 // 即时绘制与当前图进入同一个队列；略降邻图高度以缓解深度竞争。
                 // 1.7 透明重叠带已实测，1.6 仍由命令缓冲清深度保证覆盖顺序。
-                var offsetVec = neighbor.offset.ToVector3();
+                if (!SeamlessViewProjection.TryProject(neighbor.map, Vector3.zero, map, out var drawOffset)) continue;
+                var offsetVec = drawOffset;
                 if (useImmediateRendering && !SeamlessFramework.Enabled) offsetVec.y -= 0.01f;
-                CollectNeighborLayers(neighbor.map, neighbor.offset, offsetVec, hostViewRect);
+                CollectNeighborLayers(neighbor.map, offsetVec, hostViewRect);
                 if (SeamlessFramework.Enabled)
                     RimExodus.Maps.MapDrawCapture.Collect(() =>
                     {
                         // These RE draw selectors already supply destination coordinates, including Mote.
                         DrawNeighborPawns(neighbor.map, hostViewRect);
                         DrawNeighborProjectiles(neighbor.map, hostViewRect);
-                        DrawNeighborRealtimeThings(neighbor.map, neighbor.offset.ToVector3(), hostViewRect);
+                        DrawNeighborRealtimeThings(neighbor.map, drawOffset, hostViewRect);
                     }, Matrix4x4.identity, CollectFrameworkCommand);
                 else
                 {
                     DrawNeighborPawns(neighbor.map, hostViewRect);
                     DrawNeighborProjectiles(neighbor.map, hostViewRect);
-                    DrawNeighborRealtimeThings(neighbor.map, neighbor.offset.ToVector3(), hostViewRect);
+                    DrawNeighborRealtimeThings(neighbor.map, drawOffset, hostViewRect);
                 }
             }
 
@@ -475,7 +476,7 @@ namespace RimExodus
         /// 视区裁剪：只提交与当前相机视区相交的 section（镜像 MapDrawer.DrawMapMesh 的做法），
         /// 邻居地图通常只有约一半可见，跳过不可见 section 显著减少 draw call。
         /// </summary>
-        private void CollectNeighborLayers(Map neighborMap, IntVec3 offsetInt, Vector3 offsetVec, CellRect hostViewRect)
+        private void CollectNeighborLayers(Map neighborMap, Vector3 offsetVec, CellRect hostViewRect)
         {
             var sections = sectionsRef(neighborMap.mapDrawer);
             if (sections == null)
@@ -485,14 +486,14 @@ namespace RimExodus
 
             // 把宿主视区平移到邻居坐标系：邻居本地坐标 + offset = 宿主坐标，
             // 故邻居视区 = 宿主视区 - offset。ClipInsideMap 防越界误判。
-            var neighborView = hostViewRect.MovedBy(-offsetInt).ClipInsideMap(neighborMap);
+            var matrix = Matrix4x4.Translate(offsetVec);
+            var transform = new MapTransform(matrix);
+            var neighborView = transform.LocalView(hostViewRect).ClipInsideMap(neighborMap);
             // CurrentViewRect 每帧首次读取后缓存，而相机可能在稍后继续移动。WaterDepth 若只按该
             // 矩形提交，新露出的 RT 侧边会 Clamp 成纵向水波。深度层多留当前缩放的半屏余量；
             // 相机单帧移动不可能跨过整个半屏，且仅多覆盖边缘少量 section，无额外缓存/回调。
-            var waterDepthView = hostViewRect.ExpandedBy(Mathf.CeilToInt(Find.CameraDriver.ZoomRootSize) + 1)
-                .MovedBy(-offsetInt).ClipInsideMap(neighborMap);
-
-            var matrix = Matrix4x4.TRS(offsetVec, Quaternion.identity, Vector3.one);
+            var waterDepthView = transform.LocalView(hostViewRect.ExpandedBy(
+                Mathf.CeilToInt(Find.CameraDriver.ZoomRootSize) + 1)).ClipInsideMap(neighborMap);
 
             for (var x = 0; x < sections.GetLength(0); x++)
             {
@@ -607,20 +608,15 @@ namespace RimExodus
                     IncrementalMapGenerator.IsGenerating(neighbor.map) ||
                     SeamlessDormancyManager.IsDormant(neighbor.map))) continue;
                 if (sectionsRef(neighbor.map.mapDrawer) == null) continue;
-                var offsetX = (float)neighbor.offset.x;
-                var offsetZ = (float)neighbor.offset.z;
+                if (!SeamlessViewProjection.TryProject(neighbor.map, Vector3.zero, map, out var projected)) continue;
                 if (native)
                 {
-                    if (!SeamlessViewProjection.TryProject(neighbor.map, Vector3.zero, map, out var projected)) continue;
-                    offsetX = projected.x;
-                    offsetZ = projected.z;
                     var localView = new MapTransform(Matrix4x4.Translate(projected)).LocalView(view);
                     if (!localView.Overlaps(CellRect.WholeMap(neighbor.map))) continue;
                 }
                 var size = neighbor.map.Size;
                 pendingSkyTintRects.Clear();
-                pendingSkyTintRects.Add(Rect.MinMaxRect(offsetX, offsetZ,
-                    offsetX + size.x, offsetZ + size.z));
+                pendingSkyTintRects.Add(new Rect(projected.x, projected.z, size.x, size.z));
 
                 // 先排除当前图方形，再排除已由先前邻图负责的区域。余下矩形加入并集；
                 // 每帧最多六个邻图，复用三个 List 避免热路径分配。

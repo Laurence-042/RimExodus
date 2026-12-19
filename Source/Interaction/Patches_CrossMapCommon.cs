@@ -15,8 +15,8 @@ namespace RimExodus
     ///    真邻图上算（虚拟传送括号），root 框架歧义用"邻图界内且近命令格"启发式消解；
     /// ② <see cref="Patch_DraftedMove_PawnGotoAction_CrossMap"/>：征召移动下令点——命令目标
     ///    在邻图 → 桥接（gotoLoc = 各自队形格，队形跨缝保留），并消灭误置 exitMapOnArrival；
-    /// ③ <see cref="Patch_MultiPawnGotoController_CrossMap"/>：拖拽队形控制器的锚点归一
-    ///    （StartInteraction 锚点回宿主系）与预览绘制偏移（Draw/OnGUI）——原生挂起-释放
+    /// ③ <see cref="Patch_MultiPawnGotoController_Input"/>：拖拽队形控制器使用目标图局部格
+    ///    与预览绘制偏移（Draw/OnGUI）——原生挂起-释放
     ///    流程不再需要任何拦截，框架一致性由 ① 保证；
     /// ④ <see cref="Patch_Pawn_PathFollower_StartPath_CrossMap"/>：一切玩家下令 job 的通用
     ///    跨图包装——目标在邻图（Thing 帧无歧义 / Cell 匹配命令登记格）→ 以 NextJob=curJob
@@ -38,7 +38,7 @@ namespace RimExodus
     /// RCellFinder.BestOrderedGotoDestNear 的跨图括号（Prefix 虚拟传送 → 原版在邻图跑 → Postfix
     /// 恢复 + 登记）。root 框架消解：pawn 带指向邻图的命令登记时——
     /// root 已是邻图框架（DraftedMove 单选 action 的 curLoc ≈ 命令格，或重放帧内的 context 派生格）
-    /// ⟺ root 在邻图界内且距命令格 ≤5；否则视为宿主框架（控制器插值根点，StartInteraction 已归一）
+    /// ⟺ 拖拽队形控制器正在插值，或 root 在邻图界内且距命令格 ≤5；否则视为宿主框架
     /// 转 −offset。结果 = 邻图框架队形格，写回命令登记（供 PawnGotoAction 桥接取用）。
     /// </summary>
     [HarmonyPatch(typeof(RCellFinder), nameof(RCellFinder.BestOrderedGotoDestNear))]
@@ -55,7 +55,7 @@ namespace RimExodus
             if (!SeamlessCombatCoords.TryGetCombatLink(searcher.Map, ct.map, out var link)) return;
 
             // root 框架消解（见类头）：优先"已是邻图框架"，否则按宿主框架转邻图局部。
-            var rootTarget = root.InBounds(ct.map) && root.DistanceTo(ct.cell) <= 5
+            var rootTarget = Find.Selector?.gotoController?.Active == true || (root.InBounds(ct.map) && root.DistanceTo(ct.cell) <= 5)
                 ? root
                 : root - link.offset;
             if (!rootTarget.InBounds(ct.map)) return;
@@ -119,36 +119,45 @@ namespace RimExodus
     // ③ 拖拽队形控制器：锚点归一 + 预览绘制偏移
     // =====================================================================================
 
-    /// <summary>
-    /// MultiPawnGotoController 的跨图适配（原生挂起-释放流程不拦截，只修框架与绘制）：
-    /// StartInteraction Postfix——任一选中 pawn 的命令登记指向邻图时，锚点（邻图框架的
-    /// StandableCellNear 结果）+offset 归一回宿主系，使 ProcessInputEvents 的 end（宿主框架
-    /// 鼠标格）与插值根点框架一致；Draw/OnGUI Prefix——各 pawn 的 dests 是邻图框架队形格，
-    /// +offset 回宿主屏幕坐标绘制，迷雾按归属图判。
-    /// </summary>
-    [HarmonyPatch(typeof(MultiPawnGotoController), nameof(MultiPawnGotoController.StartInteraction))]
-    public static class Patch_MultiPawnGotoController_StartInteraction
+    // 两个 StartInteraction 调用方都传目标图的站位格。保留控制器的局部整数坐标，
+    // 仅在鼠标输入和绘制出口转换，避免在宿主负坐标下插值截断或误判越界。
+    [HarmonyPatch(typeof(MultiPawnGotoController), nameof(MultiPawnGotoController.ProcessInputEvents))]
+    public static class Patch_MultiPawnGotoController_Input
     {
-        private static readonly AccessTools.FieldRef<MultiPawnGotoController, IntVec3> StartField =
-            AccessTools.FieldRefAccess<MultiPawnGotoController, IntVec3>("start");
-
-        private static readonly AccessTools.FieldRef<MultiPawnGotoController, IntVec3> EndField =
-            AccessTools.FieldRefAccess<MultiPawnGotoController, IntVec3>("end");
-
-        public static void Postfix(MultiPawnGotoController __instance, IntVec3 mouseCell)
+        internal static Map TargetMap(List<Pawn> pawns)
         {
-            var hostMap = Find.CurrentMap;
-            if (hostMap == null) return;
-            foreach (var pawn in Find.Selector.SelectedPawns)
-            {
-                if (!SeamlessCommandTargets.TryGet(pawn, out var ct) || ct.map == hostMap) continue;
-                if (!SeamlessViewProjection.TryProject(ct.map, mouseCell, hostMap, out var anchor)) continue;
+            foreach (var pawn in pawns)
+                if (SeamlessCommandTargets.TryGet(pawn, out var ct)) return ct.map;
+            return null;
+        }
 
-                // mouseCell 是邻图框架锚点 → 宿主系（hostLocal = targetLocal + offset）。
-                // 复合视图坐标允许落在宿主地图矩形外；控制器只把它用作插值/绘制锚点。
-                StartField(__instance) = anchor;
-                EndField(__instance) = anchor;
-                return;
+        private static IntVec3 MouseCell(List<Pawn> pawns)
+        {
+            var map = TargetMap(pawns);
+            var host = Find.CurrentMap;
+            if (map == null || map == host) return UI.MouseCell();
+            return SeamlessMapUtility.TryResolveMapPosition(UI.MouseMapPosition(), host, out var hit, out var cell)
+                && hit == map ? cell : IntVec3.Invalid;
+        }
+
+        private static bool InBounds(IntVec3 cell, Map map, List<Pawn> pawns)
+            => cell.IsValid && cell.InBounds(TargetMap(pawns) ?? map);
+
+        public static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var mouse = AccessTools.Method(typeof(UI), nameof(UI.MouseCell));
+            var bounds = AccessTools.Method(typeof(GenGrid), nameof(GenGrid.InBounds), new[] { typeof(IntVec3), typeof(Map) });
+            var pawns = AccessTools.Field(typeof(MultiPawnGotoController), "pawns");
+            foreach (var ci in instructions)
+            {
+                if (ci.Calls(mouse) || ci.Calls(bounds))
+                {
+                    yield return new CodeInstruction(System.Reflection.Emit.OpCodes.Ldarg_0).MoveLabelsFrom(ci);
+                    yield return new CodeInstruction(System.Reflection.Emit.OpCodes.Ldfld, pawns);
+                    ci.operand = AccessTools.Method(typeof(Patch_MultiPawnGotoController_Input),
+                        ci.Calls(mouse) ? nameof(MouseCell) : nameof(InBounds));
+                }
+                yield return ci;
             }
         }
     }
@@ -190,7 +199,7 @@ namespace RimExodus
         /// <summary>
         /// 原生 Draw 体复刻：任一 pawn 的命令登记指向邻图时接管——邻图框架 dest +offset 绘制、
         /// 迷雾按归属图判；同图 pawn 按原生坐标（混合选中共存）。起终点连线用控制器自身锚点
-        /// （StartInteraction 已归一宿主系）原生绘制。
+        /// 按同一目标图浮点偏移绘制。
         /// </summary>
         public static bool Prefix(MultiPawnGotoController __instance)
         {
@@ -213,25 +222,30 @@ namespace RimExodus
                 var c = dests[i];
                 if (!c.IsValid || pawn == null || !pawn.Spawned) continue;
 
-                IntVec3 drawCell;
+                var drawLoc = c.ToVector3ShiftedWithAltitude(num);
                 if (SeamlessCommandTargets.TryGet(pawn, out var ct) && ct.map != hostMap
-                    && SeamlessViewProjection.TryProject(ct.map, c, hostMap, out var projected))
+                    && SeamlessViewProjection.TryProject(ct.map, drawLoc, hostMap, out var projected))
                 {
                     if (c.Fogged(ct.map)) continue; // 迷雾按归属图（本地格）判
-                    drawCell = projected;
+                    drawLoc = projected;
                 }
                 else
                 {
                     if (c.Fogged(pawn.Map)) continue;
-                    drawCell = c;
                 }
-                Vector3 drawLoc = drawCell.ToVector3ShiftedWithAltitude(num);
                 pawn.Drawer.renderer.RenderPawnAt(drawLoc, Rot4.South);
-                Vector3 pos = drawCell.ToVector3ShiftedWithAltitude(addedAltitude);
+                var pos = drawLoc;
+                pos.y = addedAltitude;
                 Graphics.DrawMesh(MeshPool.plane10, Matrix4x4.TRS(pos, Quaternion.identity, s), gotoCircleMaterial, 0);
             }
             Vector3 a = StartField(__instance).ToVector3ShiftedWithAltitude(addedAltitude2);
             Vector3 b = EndField(__instance).ToVector3ShiftedWithAltitude(addedAltitude2);
+            var targetMap = Patch_MultiPawnGotoController_Input.TargetMap(pawns);
+            if (SeamlessViewProjection.TryProject(targetMap, Vector3.zero, hostMap, out var offset))
+            {
+                a += offset;
+                b += offset;
+            }
             GenDraw.DrawLineBetween(a, b, gotoBetweenLineMaterial, 0.9f);
             return false;
         }
@@ -262,14 +276,12 @@ namespace RimExodus
                 var pawn = pawns[i];
                 var c = dests[i];
                 if (!c.IsValid || pawn == null || !pawn.Spawned) continue;
-                var drawCell = c;
+                var bottom = c.ToVector3() + new Vector3(0.5f, 0f, 0f);
                 if (SeamlessCommandTargets.TryGet(pawn, out var ct) && ct.map != hostMap
-                    && SeamlessViewProjection.TryProject(ct.map, c, hostMap, out var projected))
-                {
-                    drawCell = projected;
-                }
-                Rect rect = drawCell.ToUIRect();
-                Vector2 pos = new Vector2(rect.center.x, rect.yMax + 5f);
+                    && SeamlessViewProjection.TryProject(ct.map, bottom, hostMap, out var projected))
+                    bottom = projected;
+                var pos = bottom.MapToUIPosition();
+                pos.y += 5f;
                 GenMapUI.DrawPawnLabel(pawn, pos, 0.5f);
             }
             return false;

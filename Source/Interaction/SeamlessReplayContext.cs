@@ -46,17 +46,11 @@ namespace RimExodus
         }
 
         /// <summary>
-        /// FloatMenuMap.StillValid 重验证的取值点替换（Patches_ClickReplay transpiler）：返回类型
-        /// 必须与 Thing.PositionHeld 一致（IntVec3，调用点紧接 .ToVector3Shifted()）。revalidateClickTarget
-        /// 在邻图上时其 PositionHeld 是邻图本地坐标——直接喂回 GetOptions 会按本图同数字坐标误解析；
-        /// 转宿主系（+offset）后 GetOptions 能再次正确重放到目标图。
+        /// 重验证模拟再次点击目标格中心。先取目标图格心再投影，避免跨越半格时选到相邻格。
         /// </summary>
-        public static IntVec3 PositionHeldForRevalidate(Thing thing)
-        {
-            if (SeamlessViewProjection.TryProject(thing.MapHeld, thing.PositionHeld,
-                    Find.CurrentMap, out var projected)) return projected;
-            return thing.PositionHeld;
-        }
+        public static Vector3 PositionHeldForRevalidate(Thing thing, Vector3 center)
+            => SeamlessViewProjection.TryProject(thing.MapHeld, center, Find.CurrentMap, out var projected)
+                ? projected : center;
     }
 
     /// <summary>

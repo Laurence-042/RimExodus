@@ -61,8 +61,7 @@ namespace RimExodus
         ///
         /// offset = round(midSource − midNew)：两端各用**自己**多边形上共享边的连续边中点。
         /// 契约 neighborLocal + offset = myLocal（邻居格 → 本地格），要求共享边中点满足
-        /// midNew + offset = midSource，即 offset = midSource − midNew——渲染平移后两端
-        /// 连续边中点精确重合（浮点级），仅取整残差 ≤1 格/分量，由 3 圈接缝带吸收。
+        /// 渲染平移 midSource − midNew 使连续边中点重合。仅逻辑格取整，每轴残差至多半格。
         ///
         /// 【为何弃用镜像假设（历史教训勿回退）】旧公式 round(2·(midA−centerA) − SeamOverlap·unit)
         /// 只用源图多边形，隐含"邻居多边形 = 源多边形跨共享边的镜像"。实际两端多边形各自用
