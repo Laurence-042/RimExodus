@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using RimWorld.Planet;
-using UnityEngine;
 using Verse;
 
 namespace RimExodus
@@ -9,7 +8,7 @@ namespace RimExodus
     /// 地图数据存储访问层（2026-08 归一）。「地块图数据挂 <see cref="MapParent_SeamlessTile"/>
     /// 字段（随 WorldObject 序列化、卸图后存活），原生 parent 图（家园/原生家族 Settlement 等——
     /// 原生 MapParent 挂不了我们的字段）挂 <see cref="SeamlessTileManager"/> 组件」的载体分支
-    /// 只在本类出现，上层读写邻居表 / 基础三层快照 / tileOrigin 一律经此，
+    /// 只在本类出现，上层读写邻居表和基础三层快照一律经此，
     /// 不再各处手写 is 分支（历史：16 处散落分支，读写路径漂移风险）。
     /// 查询类入口见 <see cref="SeamlessTileGraph"/>（邻接/休眠口径过滤在其上）。
     /// </summary>
@@ -24,13 +23,6 @@ namespace RimExodus
             if (map == null) return null;
             if (map.Parent is MapParent_SeamlessTile tileParent) return tileParent.neighbors;
             return map.GetComponent<SeamlessTileManager>()?.neighbors;
-        }
-
-        /// <summary>全局平面坐标系原点。地块图 = parent.tileOrigin（沿邻居链累加），原生图 = Zero（生成链源点）。</summary>
-        internal static Vector2 TileOrigin(Map map)
-        {
-            if (map == null) return Vector2.zero;
-            return map.Parent is MapParent_SeamlessTile tileParent ? tileParent.tileOrigin : Vector2.zero;
         }
 
         /// <summary>

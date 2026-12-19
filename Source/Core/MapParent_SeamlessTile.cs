@@ -33,17 +33,6 @@ namespace RimExodus
         public bool autoFocused;
 
         /// <summary>
-        /// 该地块在全局平面坐标系里的原点（阶段4 接缝覆写预留）。
-        ///
-        /// 原生 parent 图（玩家家园/原生家族）作为生成链源点时 tileOrigin 固定为 (0,0)。
-        /// 地块 tile 的 tileOrigin = 源 tile 的 tileOrigin + ComputeNeighborOffset（生成时确定）。
-        /// 多跳场景（A→B→C）沿邻居链自然累加。
-        ///
-        /// 当前暂无消费者（连续 Perlin 方案已回退）。接缝覆写 genStep 将用它确定接缝位置。
-        /// </summary>
-        public Vector2 tileOrigin = Vector2.zero;
-
-        /// <summary>
         /// 基础地形快照（阶段4 接缝覆写）：void 裁切前的完整矩形地形备份。
         /// 在 GenStep_SeamlessTile（order=389）开头备份——此时全部基础地形写入步骤（Terrain 210 /
         /// Coast 220 / CoastalEdgeFill 230）已跑完，Roads(390)/Plants(900)/Animals(1200) 尚未
@@ -139,7 +128,6 @@ namespace RimExodus
             base.ExposeData();
             Scribe_Values.Look(ref worldTile, "worldTile", -1);
             Scribe_Values.Look(ref autoFocused, "autoFocused", false);
-            Scribe_Values.Look(ref tileOrigin, "tileOrigin", Vector2.zero);
             Scribe_Deep.Look(ref preserveRecord, "preserveRecord");
 
             // 邻居表序列化：用 IExposable 的 NeighborLink 列表。

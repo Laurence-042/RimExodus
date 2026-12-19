@@ -524,7 +524,7 @@ namespace RimExodus
                     if (existingTileParent.preserveRecord != null && !existingTileParent.Destroyed)
                     {
                         // 前哨保留恢复（2026-09 封存/重放）：封存 WO（无图有记录）复用自身走生成链——
-                        // 邻居表/tileOrigin 均在 WO 上保留；封存态无 Map，不参与参考。恢复时 392
+                        // 邻居表保留在 WO 上。封存态无 Map，不参与参考。恢复时 392
                         // 对当前已加载邻居重混缝、GenStep_ZoneRestore 置换重放记录、onComplete
                         // 调度冲突清理并消费记录（FinishZoneRestore）。
                         restoreParent = existingTileParent;
@@ -576,9 +576,7 @@ namespace RimExodus
             MapParent_SeamlessTile mapParent;
             if (restoreParent != null)
             {
-                // 前哨保留恢复：复用封存 WO。worldTile/Tile/tileOrigin/邻居表均在其上
-                // 保留——tileOrigin 刻意**不重算**：恢复的触发方向可能与原生成方向不同（北进南出），
-                // 重算会漂移（当前无消费者，保持稳定性语义）。
+                // 恢复前哨时复用封存的世界对象，保留地块身份和邻居表。
                 mapParent = restoreParent;
             }
             else
@@ -596,13 +594,6 @@ namespace RimExodus
                 // 这样 map.TileInfo 自动读 Find.WorldGrid[Tile]（含真实 biome/hillness/mutators/rivers），
                 // 原生 Coast/River/Delta 等 TileMutator 自然生效，无需 InjectRealTileInfo。
                 mapParent.Tile = newWorldTile;
-
-                // 计算 new tile 在全局平面坐标系的原点（阶段4 接缝覆写预留）。
-                // tileOrigin = 源 tile 的 tileOrigin + hostOffset（源→新的平面偏移）。
-                // 源是原生 parent 图（家园等）→ tileOrigin = (0,0)；源是地块 tile → 读其 tileOrigin
-                // （沿邻居链累加）。载体差异经 <see cref="SeamlessMapData.TileOrigin"/> 屏蔽。
-                var sourceTileOrigin = SeamlessMapData.TileOrigin(map);
-                mapParent.tileOrigin = sourceTileOrigin + new UnityEngine.Vector2(hostOffset.x, hostOffset.z);
             }
 
             // 同步单帧路径（2026-08 逃生通道，用户定夺勿回退）：incrementalGenerationEnabled=false 时
