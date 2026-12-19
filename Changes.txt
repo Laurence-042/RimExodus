@@ -19,6 +19,15 @@ well, I guess, maybe, probably... yes? Honestly, creating RimWorld mods is somet
 - 修复开启高兼容性原版邻图渲染时，地图上边和右边可能出现半透明色带的问题。（@jessefjxm 报告，#10）
   Fixed translucent bands along the top and right edges of maps when high-compatibility vanilla neighbor rendering is enabled. (Reported by @jessefjxm, #10.)
 
+- 在 RimWorld 1.7 并开启“高兼容性原版邻图渲染”时，相邻地图接缝两侧的雪面现在默认使用同一世界雪深与贴图相位，雪地接缝的明暗/纹理过渡更自然。不会修改存档、地形、屋顶或降雪模拟，旧存档直接生效；关闭该渲染设置即可恢复原行为。
+  On RimWorld 1.7 with “High-compatibility vanilla neighbor rendering” enabled, snow across neighboring map seams now shares one displayed snow depth and texture phase by default, making the snow tone and texture transition at seams more consistent. Saves, terrain, roofs, and snowfall simulation are not modified, so existing saves take effect immediately; turning that rendering setting off restores the previous behavior.
+
+- 修复了切换聚焦地图（如从 6 号图切到 0 号图再切回）时整片雪面变成另一套贴图相位/明暗的问题：1.7 下所有地图的雪层现在都烘焙到同一个固定的世界坐标相位（tileOrigin(0,0) 规范原点，与雪深 authority 一致），切焦后同一世界格的雪纹理、alpha 与覆盖保持一致。map0 聚焦画面不变，其它图聚焦时会统一为同一世界相位（仅贴图相位/alpha 分布平移，雪深与覆盖不变，不会整片变白）；不改存档/地形/玩法。
+  Fixed the whole snow surface switching to a different texture phase/brightness pattern when the focused map changes (e.g. map 6 to map 0 and back): in 1.7 all maps' snow layers now bake to one fixed world-space phase (the tileOrigin(0,0) canonical origin, matching snow-depth authority), so the same world cell keeps the same snow texture, alpha and coverage after a focus switch. Map 0's focused look is unchanged; other maps unify to that world phase (texture/alpha distribution only, snow depth and coverage unchanged, no whole-field whitening); saves/terrain/gameplay are untouched.
+
+- 高级诊断：在系统临时目录放置空文件 `rex-no-world-snow` / `rex-no-snow-phase-bake` 可分别临时关闭雪深显示对齐 / 相位对齐（删除恢复）；默认不写诊断日志，放置 `rex-world-snow-log` / `rex-snow-phase-log` 才会输出日志。
+  Advanced diagnostics: create empty `rex-no-world-snow` / `rex-no-snow-phase-bake` files in the system temp folder to temporarily disable snow-depth display alignment / phase alignment respectively (remove to restore); diagnostics are opt-in via `rex-world-snow-log` / `rex-snow-phase-log` and no log file is written by default.
+
 1.1.10（）
 - 使用 Vehicle Framework 时，较长载具跨图会优先走接缝内侧，减少下令后原地停住的情况。（@mafilonzo59 报告）
   With Vehicle Framework, longer vehicles now favor positions farther inside each map when crossing, reducing stalls after a move order. (Reported by @mafilonzo59.)
@@ -29,6 +38,9 @@ well, I guess, maybe, probably... yes? Honestly, creating RimWorld mods is somet
 
 - 无缝地块在世界对象列表和选择栏里的名字现在走本地化词条，简体中文下显示为「无缝地块」，不再固定显示英文。
   Seamless tile maps now use a localized key for their world object label, so Simplified Chinese shows 无缝地块 instead of a hardcoded English name.
+
+- 修复了在不同地图间切换焦点时，雪天接缝的裁剪线位置随之偏移、导致同一处接缝在不同地图视角下看起来不一致的问题。
+  Fixed the snow seam clipping line shifting when switching focus between maps, so the same seam stays in a consistent position across map views.
 
 
 1.1.9
