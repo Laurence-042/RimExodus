@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
+using RimExodus.Maps;
 using RimWorld;
 using UnityEngine;
 using Verse;
@@ -57,41 +58,20 @@ namespace RimExodus
         }
     }
 
-    /// <summary>
-    /// 选中跨地图 Thing 时，原生 SelectInternal 会切换 CurrentMap 并把相机硬跳到该 Thing 上（聚焦）。
-    /// 对于无缝地块，我们希望切换地图后相机保持相对偏移（玩家看上去还在看接缝附近的同一位置），
-    /// 而不是聚焦到选中的 Pawn。这里在切图前记录相机位置，切图后用无感偏移覆盖原生聚焦。
-    /// </summary>
+    // 原版选中异图 Thing 时会强制跳镜头。仅在实际切到直接邻图后恢复接缝视点。
     [HarmonyPatch(typeof(Selector), "SelectInternal")]
     public static class Patch_Selector_SelectInternal
     {
-        public static void Prefix(object obj, out (Map target, Vector3 position, float size) __state)
+        public static void Prefix(object obj, out (Map target, MapCameraSnapshot camera) __state)
         {
-            __state = default;
-
-            // 仅当即将选中跨图 Thing 且目标地图是当前地图的直接邻居时，才记录无感上下文。
-            var thing = obj as Thing;
-            var currentMap = Find.CurrentMap;
-            if (thing == null || currentMap == null)
-            {
-                return;
-            }
-            var targetMap = thing.MapHeld;
-            if (targetMap == null || targetMap == currentMap)
-            {
-                return;
-            }
-
-            if (SeamlessCameraFocus.TryGetCameraPosition(currentMap, targetMap, out var position))
-                __state = (targetMap, position, Find.CameraDriver.RootSize);
+            var target = (obj as Thing)?.MapHeld;
+            __state = target != null && Find.CurrentMap is { } source && source != target
+                ? (target, SeamlessCameraFocus.CaptureFor(source, target)) : default;
         }
 
-        public static void Postfix((Map target, Vector3 position, float size) __state)
+        public static void Postfix((Map target, MapCameraSnapshot camera) __state)
         {
-            // SelectInternal 可能提前返回，只在确实切到目标图后恢复相机。
-            if (__state.target == null || Find.CurrentMap != __state.target) return;
-            var pos = __state.position;
-            Find.CameraDriver.SetRootPosAndSize(new Vector3(pos.x, 0f, pos.z), __state.size);
+            if (Find.CurrentMap == __state.target) __state.camera.Restore();
         }
     }
 }

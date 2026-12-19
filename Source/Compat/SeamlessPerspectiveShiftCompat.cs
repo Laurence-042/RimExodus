@@ -401,22 +401,9 @@ namespace RimExodus
             }
         }
 
-        /// <summary>
-        /// 切 CurrentMap 到落地图并保留缩放（avatar 一切传送入口的统一收尾，PS 相机/输入依赖它）：
-        /// CurrentMap setter 触发原生 Notify_SwitchedMap 用落地图 rememberedCameraPos 同时恢复
-        /// 位置+缩放——PS 每帧只写 rootPos（跟随 avatar/载具）不写 RootSize，不补这一手缩放会
-        /// 跳到落地图上次记住的值。位置按接缝 offset 换算（PS 下帧就会重写，只为消灭切换帧的
-        /// 一帧跳变）；查不到 offset（非直接邻居，理论不可达）回落 fallbackCell。
-        /// </summary>
+        // PS 下一帧只跟随位置，缩放需随切图恢复。非直接邻图回落到传送格。
         private static void FocusArrivalMapWithZoom(Map departureMap, Map arrivalMap, IntVec3 fallbackCell)
-        {
-            if (Find.CurrentMap == arrivalMap) return; // 已聚焦（幂等：多入口重复调用无害）。
-            if (!SeamlessCameraFocus.TryGetCameraPosition(departureMap, arrivalMap, out var targetPos))
-                targetPos = new UnityEngine.Vector3(fallbackCell.x, 0f, fallbackCell.z);
-            var camSize = Find.CameraDriver.RootSize;
-            Current.Game.CurrentMap = arrivalMap;
-            Find.CameraDriver.SetRootPosAndSize(targetPos, camSize);
-        }
+            => SeamlessCameraFocus.Focus(departureMap, arrivalMap, fallbackCell.ToVector3());
 
         /// <summary>
         /// 跨缝传送的 PS 侧统一聚焦钩子（AfterTransfer 调用，PS 未装 = no-op）：

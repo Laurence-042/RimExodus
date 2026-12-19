@@ -669,11 +669,12 @@ public static class Audit
             {
                 var driver = Allocate<CameraDriver>();
                 Set(driver, "rootPos", new Vector3(19.25f, 0f, 12.75f));
+                Set(driver, "rootSize", 31.5f);
                 cameraField.SetValue(null, driver);
-                var project = typeof(RimExodus.SeamlessCameraFocus).GetMethod("TryGetCameraPosition", statics)!;
-                var cameraArgs = new object[] { source, target, null };
-                check((bool)project.Invoke(null, cameraArgs)! && (Vector3)cameraArgs[2] == new Vector3(-4.75f, 0f, 12.75f),
-                    "focus change preserves fractional camera X and Z across the seam");
+                var project = typeof(RimExodus.SeamlessCameraFocus).GetMethod("CaptureFor", statics)!;
+                var snapshot = (RimExodus.Maps.MapCameraSnapshot)project.Invoke(null, new object[] { source, target, null })!;
+                check(snapshot.IsValid && snapshot.Position == new Vector3(-4.75f, 0f, 12.75f) && snapshot.RootSize == 31.5f,
+                    "focus change preserves fractional camera X, Z and zoom across the seam");
             }
             finally { cameraField.SetValue(null, previousCamera); }
 
