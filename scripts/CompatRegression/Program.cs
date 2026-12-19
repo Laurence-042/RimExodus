@@ -644,9 +644,38 @@ public static class Audit
             var source = MakeMap(new PlanetTile(0, seabed), Allocate<MapParent>());
             var target = MakeMap(new PlanetTile(1, seabed), Allocate<MapParent>());
             Set(game, "maps", new List<Map> { surfaceMap, source, target });
+            game.components = new List<GameComponent> { new RimExodus.Maps.MapRuntime(game) };
             var provider = new RegressionLayerProvider();
             check(RimExodus.SeamlessMapProviders.Register(layerDef, provider), "custom layer can register");
             source.GetComponent<RimExodus.SeamlessTileManager>().SetNeighbor(1, target.Parent, provider.Offset);
+            target.GetComponent<RimExodus.SeamlessTileManager>().SetNeighbor(0, source.Parent, -provider.Offset);
+
+            var mouse = typeof(RimExodus.SeamlessMapUtility).GetMethod("TryResolveMouse", statics)!;
+            foreach (float x in new[] { -10.75f, -1f, -0.25f })
+            {
+                var args = new object[] { new Vector3(x, 0f, 12.75f), target, null, null, null };
+                check((bool)mouse.Invoke(null, args)! && args[2] == source
+                    && (IntVec3)args[3] == new IntVec3(24 + Mathf.FloorToInt(x), 0, 12)
+                    && (Vector3)args[4] == new Vector3(24 + x, 0f, 12.75f),
+                    $"negative mouse X {x} resolves the neighboring cell and preserves its fraction");
+            }
+            check(!RimExodus.SeamlessMapUtility.TryResolveMapPosition(new Vector3(0f, 0f, -0.25f),
+                    null, out _, out var cell) && cell == new IntVec3(0, 0, -1),
+                "mouse Z immediately below zero belongs to cell -1");
+
+            var cameraField = AccessTools.Field(typeof(Current), "cameraDriverInt");
+            var previousCamera = cameraField.GetValue(null);
+            try
+            {
+                var driver = Allocate<CameraDriver>();
+                Set(driver, "rootPos", new Vector3(19.25f, 0f, 12.75f));
+                cameraField.SetValue(null, driver);
+                var project = typeof(RimExodus.SeamlessCameraFocus).GetMethod("TryGetCameraPosition", statics)!;
+                var cameraArgs = new object[] { source, target, null };
+                check((bool)project.Invoke(null, cameraArgs)! && (Vector3)cameraArgs[2] == new Vector3(-4.75f, 0f, 12.75f),
+                    "focus change preserves fractional camera X and Z across the seam");
+            }
+            finally { cameraField.SetValue(null, previousCamera); }
 
             var parse = assembly.GetType("RimExodus.SeamlessTileScribe", true)!.GetMethod("Parse", statics)!
                 .CreateDelegate<Func<string, PlanetTile>>();

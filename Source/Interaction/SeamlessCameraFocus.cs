@@ -11,6 +11,16 @@ namespace RimExodus
     /// </summary>
     public static class SeamlessCameraFocus
     {
+        // 切图前读取浮点 rootPos。MapPosition 已取整，反复切换会丢失格内位置。
+        internal static bool TryGetCameraPosition(Map currentMap, Map targetMap, out Vector3 position)
+        {
+            position = default;
+            if (!SeamlessViewProjection.TryProject(targetMap, Vector3.zero, currentMap, out var offset))
+                return false;
+            position = MapRuntime.Current.Rendering.CameraPosition - offset;
+            return true;
+        }
+
         /// <summary>
         /// 当 pawn 跨图到达 arrivalMap 时，若是首个玩家殖民者且该地块未被聚焦过，
         /// 则切换 CurrentMap 到 arrivalMap 并无感调整相机位置。
@@ -39,25 +49,14 @@ namespace RimExodus
                 return;
             }
 
-            // 找到 arrivalMap 相对 currentMap 的浮点偏移（从 currentMap 的邻居表查）。
-            if (!SeamlessViewProjection.TryProject(arrivalMap, Vector3.zero, currentMap, out var offset))
+            if (!TryGetCameraPosition(currentMap, arrivalMap, out var targetPos))
             {
                 if (RimExodusLog.Enabled(RimExodusLogModule.Transfer))
                     Log.Message($"[RimExodus] Auto-focus skipped: arrival map {arrivalMap.uniqueID} is not a direct neighbor of current map {currentMap.uniqueID}.");
                 return;
             }
 
-            // 记录切换前相机位置和缩放（currentMap 坐标系）。
-            // 缩放必须记：CurrentMap setter 会触发 Notify_SwitchedMap 用 SetRootPosAndSize
-            // 从新地图 rememberedCameraPos 同时恢复位置+缩放，只靠 JumpToCurrentMapLoc 恢复位置不够。
-            // CameraDriver.MapPosition 是取整格；相机本身使用浮点 rootPos。保留小数可避免
-            // 反复跨缝聚焦时每次丢失不足一格的偏移。
-            var camPos = MapRuntime.Current.Rendering.CameraPosition;
             var camSize = Find.CameraDriver.RootSize;
-
-            // 目标位置：同一世界位置在 arrivalMap 坐标系中的坐标 = camPos - offset。
-            // （offset 是 arrivalMap 本地 → currentMap 坐标，故反向：currentMap → arrivalMap = 减去 offset）
-            var targetPos = camPos - offset;
 
             // 切图（触发原生硬跳到 arrivalMap 的 rememberedCameraPos，覆盖位置+缩放）。
             Current.Game.CurrentMap = arrivalMap;
@@ -68,7 +67,7 @@ namespace RimExodus
 
             parent.autoFocused = true;
             if (RimExodusLog.Enabled(RimExodusLogModule.Transfer))
-                Log.Message($"[RimExodus] Auto-focused to map {arrivalMap.uniqueID}, camera offset by {-offset}.");
+                Log.Message($"[RimExodus] Auto-focused to map {arrivalMap.uniqueID}, camera at {targetPos}.");
         }
     }
 }

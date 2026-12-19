@@ -40,17 +40,18 @@ namespace RimExodus
         public static void Prefix(List<Pawn> selectedPawns, ref Vector3 clickPosition, ref Map map)
         {
             if (map == null || map.Disposed || Find.CurrentMap != map) return; // 只在 CurrentMap 语境下重放
-            if (!SeamlessMapUtility.TryResolveMapPosition(clickPosition, map, out var targetMap, out var targetCell))
+            if (!SeamlessMapUtility.TryResolveMouse(clickPosition, map, out var targetMap, out var targetCell,
+                    out var localPosition))
                 return; // 本图命中：全原生
             if (!SeamlessViewProjection.TryProject(targetMap, IntVec3.Zero, map, out var offset))
                 return; // 非活跃邻居（休眠/未连接）：原生（本图坐标评估，选项自会诚实禁用）
 
             if (RimExodusLog.Enabled(RimExodusLogModule.Transfer))
-                Log.Message($"[RimExodus] Click replay: {IntVec3.FromVector3(clickPosition)} on map {map.uniqueID} "
+                Log.Message($"[RimExodus] Click replay: {SeamlessMapUtility.MouseCell(clickPosition)} on map {map.uniqueID} "
                     + $"-> {targetCell} on map {targetMap.uniqueID} (offset {offset}).");
 
             SeamlessReplayContext.Begin(map, targetMap, offset, targetCell);
-            clickPosition = targetCell.ToVector3Shifted();
+            clickPosition = localPosition;
             map = targetMap;
         }
 

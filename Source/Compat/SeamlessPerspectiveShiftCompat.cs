@@ -411,12 +411,10 @@ namespace RimExodus
         private static void FocusArrivalMapWithZoom(Map departureMap, Map arrivalMap, IntVec3 fallbackCell)
         {
             if (Find.CurrentMap == arrivalMap) return; // 已聚焦（幂等：多入口重复调用无害）。
-            var camPos = Find.CameraDriver.MapPosition.ToVector3();
+            if (!SeamlessCameraFocus.TryGetCameraPosition(departureMap, arrivalMap, out var targetPos))
+                targetPos = new UnityEngine.Vector3(fallbackCell.x, 0f, fallbackCell.z);
             var camSize = Find.CameraDriver.RootSize;
             Current.Game.CurrentMap = arrivalMap;
-            var targetPos = SeamlessViewProjection.TryProject(arrivalMap, IntVec3.Zero, departureMap, out var offset)
-                ? camPos - offset.ToVector3()
-                : new UnityEngine.Vector3(fallbackCell.x, 0f, fallbackCell.z);
             Find.CameraDriver.SetRootPosAndSize(targetPos, camSize);
         }
 

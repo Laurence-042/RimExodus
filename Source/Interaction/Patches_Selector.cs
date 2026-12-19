@@ -20,15 +20,11 @@ namespace RimExodus
             var hostMap = Find.CurrentMap;
             var mouseMapPosition = UI.MouseMapPosition();
             if (hostMap == null
-                || !SeamlessMapUtility.TryResolveMapPosition(mouseMapPosition, hostMap, out var targetMap, out var targetLocalCell))
+                || !SeamlessMapUtility.TryResolveMouse(mouseMapPosition, hostMap, out var targetMap,
+                    out var targetLocalCell, out var localMousePosition))
             {
                 return true;
             }
-
-            // 保留格子内的小数偏移，让口袋地图上的拾取精度与宿主地图一致。
-            var hostCell = IntVec3.FromVector3(mouseMapPosition);
-            var withinCellOffset = mouseMapPosition - hostCell.ToVector3Shifted();
-            var localMousePosition = targetLocalCell.ToVector3Shifted() + withinCellOffset;
 
             var results = SelectableObjects(targetMap, targetLocalCell, localMousePosition).ToList();
             __result = results;
@@ -46,7 +42,8 @@ namespace RimExodus
                 mapObjectTargetsMustBeAutoAttackable = false
             };
 
-            var selectableList = SeamlessGenUI.ThingsUnderMouse(localMousePosition, 1f, targetingParameters, targetMap);
+            var selectableList = SeamlessGenUI.ThingsUnderMouse(localMousePosition, 1f, targetingParameters,
+                targetMap, localMousePosition, null);
             foreach (var thing in selectableList)
             {
                 yield return thing;
@@ -68,15 +65,9 @@ namespace RimExodus
     [HarmonyPatch(typeof(Selector), "SelectInternal")]
     public static class Patch_Selector_SelectInternal
     {
-        // Prefix→Postfix 之间传递的跨图切换上下文（主线程单次使用，Postfix 末尾清空）。
-        private static bool hasCrossMapContext;
-        private static Vector3 preservedCamPos;
-        private static float preservedCamSize;
-        private static Vector3 crossMapOffset;
-
-        public static void Prefix(object obj)
+        public static void Prefix(object obj, out (Map target, Vector3 position, float size) __state)
         {
-            hasCrossMapContext = false;
+            __state = default;
 
             // 仅当即将选中跨图 Thing 且目标地图是当前地图的直接邻居时，才记录无感上下文。
             var thing = obj as Thing;
@@ -91,36 +82,16 @@ namespace RimExodus
                 return;
             }
 
-            // offset 语义：targetMap 本地 → currentMap。
-            if (!SeamlessViewProjection.TryProject(targetMap, IntVec3.Zero, currentMap, out var offset))
-            {
-                // 不是直接邻居：保持原生聚焦行为，不覆盖。
-                return;
-            }
-
-            // 在原方法切图之前记录当前相机位置和缩放（currentMap 坐标系）。
-            // 缩放必须记：SelectInternal 切图会触发 Notify_SwitchedMap 从新地图记忆值恢复缩放。
-            preservedCamPos = Find.CameraDriver.MapPosition.ToVector3();
-            preservedCamSize = Find.CameraDriver.RootSize;
-            crossMapOffset = offset.ToVector3();
-            hasCrossMapContext = true;
+            if (SeamlessCameraFocus.TryGetCameraPosition(currentMap, targetMap, out var position))
+                __state = (targetMap, position, Find.CameraDriver.RootSize);
         }
 
-        public static void Postfix(object obj)
+        public static void Postfix((Map target, Vector3 position, float size) __state)
         {
-            if (!hasCrossMapContext)
-            {
-                return;
-            }
-
-            // 原方法已切图并 JumpToCurrentMapLoc 到选中 Thing。这里用无感偏移+缩放覆盖：
-            // 同一世界位置在 targetMap 坐标系中的坐标 = camPos - offset。
-            var targetPos = preservedCamPos - crossMapOffset;
-            // SetRootPosAndSize 同时恢复位置和缩放（JumpToCurrentMapLoc 只恢复位置，缩放会被切图覆盖）。
-            Find.CameraDriver.SetRootPosAndSize(new Vector3(targetPos.x, 0f, targetPos.z), preservedCamSize);
-
-            // 清理，避免影响后续同地图选中。
-            hasCrossMapContext = false;
+            // SelectInternal 可能提前返回，只在确实切到目标图后恢复相机。
+            if (__state.target == null || Find.CurrentMap != __state.target) return;
+            var pos = __state.position;
+            Find.CameraDriver.SetRootPosAndSize(new Vector3(pos.x, 0f, pos.z), __state.size);
         }
     }
 }

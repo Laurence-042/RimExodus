@@ -14,6 +14,8 @@ If what you’re really asking is whether I’ll make more RimWorld mods in the 
 well, I guess, maybe, probably... yes? Honestly, creating RimWorld mods is sometimes even more fun than playing the game itself, and I do have some ideas for further utilizing the cross-map mechanics I developed for RimExodus. But don't get your hopes up too high; after all, I need to refocus on my own game development first. Even if it does get finished, it'll likely flop hard, and I'll just go back to being a corporate drone. Everyone knows how that life goes.
 
 未发布 / Unreleased
+- 修复了选中邻图物体或使用 Perspective Shift 跨缝时镜头可能轻微跳动的问题。点击左侧或下方邻图时，选择物体、下达右键命令和瞄准也不再因坐标取整而偏一格。（感谢 @jessefjxm 在 PR #11 中提供对比截图和测试数据。）
+  Fixed a slight camera jump when selecting an object on a neighboring map or crossing a seam with Perspective Shift. Rounding no longer shifts selection, right-click orders, or aiming by one cell on neighboring maps to the left or below. (Thanks to @jessefjxm for the comparison screenshots and test data in PR #11.)
 - 修复开启高兼容性原版邻图渲染时，地图上边和右边可能出现半透明色带的问题。（@jessefjxm 报告，#10）
   Fixed translucent bands along the top and right edges of maps when high-compatibility vanilla neighbor rendering is enabled. (Reported by @jessefjxm, #10.)
 

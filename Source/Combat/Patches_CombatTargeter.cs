@@ -48,8 +48,8 @@ namespace RimExodus
             var hostMap = Find.CurrentMap;
             var mouseMapPosition = UI.MouseMapPosition();
             if (hostMap == null) return true;
-            if (!SeamlessMapUtility.TryResolveMapPosition(mouseMapPosition, hostMap,
-                    out var targetMap, out var targetLocalCell)
+            if (!SeamlessMapUtility.TryResolveMouse(mouseMapPosition, hostMap,
+                    out var targetMap, out var targetLocalCell, out var localMousePosition)
                 || targetMap == null)
             {
                 SeamlessCrossMapCellTarget.Clear(verb, source.Caster);
@@ -67,10 +67,6 @@ namespace RimExodus
             // to retain Map identity above when the selected caster itself belongs to a neighbor map.
             if (targetMap == hostMap) return true;
 
-            // Preserve the sub-cell mouse offset so pawn wide-click and item ordering match vanilla.
-            var hostCell = IntVec3.FromVector3(mouseMapPosition);
-            var withinCellOffset = mouseMapPosition - hostCell.ToVector3Shifted();
-            var localMousePosition = targetLocalCell.ToVector3Shifted() + withinCellOffset;
             var things = SeamlessGenUI.ThingsUnderMouse(
                 localMousePosition, 0.8f, clickParams, targetMap, localMousePosition, source);
 

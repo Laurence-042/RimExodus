@@ -17,7 +17,22 @@ namespace RimExodus
         /// 只有点击 void 或界外时才查邻图，成功解析到邻图则返回 true。
         /// </summary>
         public static bool TryResolveMapPosition(Vector3 mouseMapPosition, Map currentMap, out Map targetMap, out IntVec3 targetLocalCell)
-            => TryResolveNeighborCell(IntVec3.FromVector3(mouseMapPosition), currentMap, out targetMap, out targetLocalCell);
+            => TryResolveNeighborCell(MouseCell(mouseMapPosition), currentMap, out targetMap, out targetLocalCell);
+
+        // 格子覆盖 [i, i+1)。原版 FromVector3 向零截断，会把 -0.5 误判成本图第 0 格。
+        internal static IntVec3 MouseCell(Vector3 position)
+            => new IntVec3(Mathf.FloorToInt(position.x), 0, Mathf.FloorToInt(position.z));
+
+        internal static bool TryResolveMouse(Vector3 position, Map currentMap, out Map targetMap,
+            out IntVec3 targetCell, out Vector3 localPosition)
+        {
+            var cell = MouseCell(position);
+            localPosition = position;
+            if (!TryResolveNeighborCell(cell, currentMap, out targetMap, out targetCell)) return false;
+            // 只平移整格，保留格内位置供 Pawn 点选半径和物品排序使用。
+            localPosition = position + (targetCell - cell).ToVector3();
+            return true;
+        }
 
         internal static bool TryResolveNeighborCell(IntVec3 currentCell, Map currentMap, out Map targetMap, out IntVec3 targetLocalCell)
         {
