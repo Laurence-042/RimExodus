@@ -93,9 +93,8 @@ internal static class EndlessHorizonChecks
             || compat.GetMethod("VisibilityPadding", statics) == null)
             throw new InvalidOperationException("Endless Horizon external draw phases are incomplete.");
         var nativeRendering = assembly.GetType("RimExodus.SeamlessNativeRendering", true)!;
-        if (nativeRendering.GetMethod("TryGetEndlessHorizonView", statics) == null
-            || nativeRendering.GetMethod("TryGetSeparatedSkyTint", statics) == null)
-            throw new InvalidOperationException("Endless Horizon has no uncut REF neighbor view or split sky tint.");
+        if (nativeRendering.GetMethod("TryGetEndlessHorizonView", statics) == null)
+            throw new InvalidOperationException("Endless Horizon has no uncut REF neighbor view.");
 
         Console.WriteLine($"Endless Horizon: public API v{version}, seam region, split draw domain, "
             + "separated sky tint, and external neighbor drawing checks passed. No internal Harmony patches.");

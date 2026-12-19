@@ -31,7 +31,6 @@ namespace RimExodus
         private static int compositeDrawAreaFrame = -1;
         private static Map compositeDrawAreaHost;
         private static Material skyTintMaterial;
-        [ThreadStatic] private static bool drawing;
 
         private static Func<Map, bool> isActive;
         private static Func<Map, bool> fogShown;
@@ -43,14 +42,17 @@ namespace RimExodus
         private static Func<Map, CellRect, bool> draw;
         private static bool ready;
 
-        internal static bool Drawing => drawing;
-
         /// <summary>
-        /// Enters the public-API region before the map submits its lighting sections. When true,
+        /// Enters the public-API region before the map submits its lighting sections. When a material is returned,
         /// the caller must submit those sections as glow/roof data only and let <see cref="DrawSkyTint"/>
         /// own the sky channel for this map's complete EH draw domain.
         /// </summary>
-        internal static bool TryPrepareSeparatedLighting(Map map) => EnsureConfigured(map);
+        internal static Material TryPrepareSeparatedLighting(Map map)
+        {
+            if (!EnsureConfigured(map)) return null;
+            try { return SkyTintMaterial; }
+            catch (Exception ex) { Warn(map, "sky material", ex); return null; }
+        }
 
         /// <summary>
         /// Freeze one host-space Voronoi partition for every map that can participate in this
@@ -161,7 +163,7 @@ namespace RimExodus
             var boundDraw = Bind<Func<Map, CellRect, bool>>(view, "Draw", typeof(Map), typeof(CellRect));
             var boundRegisterDraw = Bind<Func<string, string, Action<Map, CellRect>, bool>>(extensions,
                 "RegisterDraw", typeof(string), typeof(string), typeof(Action<Map, CellRect>));
-            if (!boundRegisterDraw(Owner, "beforeFog", DrawSkyTintStage))
+            if (!boundRegisterDraw(Owner, "beforeFog", DrawSkyTint))
                 throw new InvalidOperationException("Endless Horizon refused the beforeFog sky-tint stage.");
 
             // Publish only after the complete frozen-v1 surface has bound successfully.
@@ -217,9 +219,10 @@ namespace RimExodus
             }
 
             if (!EnsureConfigured(map)) return;
+            bool previous = native?.OverlaysPreclipped == true;
             try
             {
-                drawing = true;
+                if (native != null) native.OverlaysPreclipped = true;
                 if (!draw(map, view) && isActive(map))
                     Log.WarningOnce($"[RimExodus] Endless Horizon refused external drawing for map {map.uniqueID}.",
                         0x52454844 ^ map.uniqueID);
@@ -230,7 +233,7 @@ namespace RimExodus
             }
             finally
             {
-                drawing = false;
+                if (native != null) native.OverlaysPreclipped = previous;
             }
         }
 
@@ -240,26 +243,23 @@ namespace RimExodus
         /// reduced to glow/roof data, so this plane is the sole sky channel on either side of
         /// the playable/void boundary. Neighbor domains share one bisector and cannot overlap.
         /// </summary>
-        internal static void DrawSkyTint(Map map, Color tint)
+        private static void DrawSkyTint(Map map, CellRect view)
         {
-            if (!DebugViewSettings.drawLightingOverlay || map == null
+            var plan = MapRenderPlan.CurrentNativeView;
+            if (!DebugViewSettings.drawLightingOverlay || plan == null || plan.Source != map || plan.SkyTint == null
                 || !regions.TryGetValue(map, out var region) || region.SkyTintMesh == null) return;
 
-            var previousDrawing = drawing;
             try
             {
-                drawing = true; // The mesh is already clipped to DrawArea; REF must only transform it.
-                var material = SkyTintMaterial;
-                material.color = tint;
+                var material = plan.SkyTint;
+                material.color = map.Biome != null && map.Biome.disableSkyLighting
+                    ? new Color(1f, 1f, 1f, 0f)
+                    : map.skyManager.CurSky.colors.sky;
                 Graphics.DrawMesh(region.SkyTintMesh, Matrix4x4.identity, material, 0);
             }
             catch (Exception ex)
             {
                 Warn(map, "sky tint", ex);
-            }
-            finally
-            {
-                drawing = previousDrawing;
             }
         }
 
@@ -278,11 +278,6 @@ namespace RimExodus
                 };
                 return skyTintMaterial;
             }
-        }
-
-        private static void DrawSkyTintStage(Map map, CellRect view)
-        {
-            if (SeamlessNativeRendering.TryGetSeparatedSkyTint(map, out var tint)) DrawSkyTint(map, tint);
         }
 
         internal static int VisibilityPadding(Map map)

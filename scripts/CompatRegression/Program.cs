@@ -129,12 +129,16 @@ public static class Audit
                 typeof(RimExodus.Maps.MapCombatModule).GetMethod("InstallCombatPatches", statics)!.Invoke(null, new object[] { harmony });
             }
             harmony.PatchAll(assembly);
-            var selectClip = (Func<RimExodus.Maps.MapDrawCommand, bool?>)typeof(RimExodus.SeamlessNativeRendering)
-                .GetField("SelectOverlayClip", statics)!.GetValue(null)!;
+            var lightingMap = (Map)RuntimeHelpers.GetUninitializedObject(typeof(Map));
+            lightingMap.info = new MapInfo { Size = new IntVec3(20, 1, 20) };
+            var plan = new RimExodus.Maps.MapRenderPlan(lightingMap,
+                Matrix4x4.identity, default, new RimExodus.Maps.MapRenderOptions { Lighting = RimExodus.Maps.MapLightingMode.Continuous });
+            var selectClip = AccessTools.Method(plan.GetType(), "SelectClip")
+                .CreateDelegate<Func<RimExodus.Maps.MapDrawCommand, bool?>>(plan);
             var lighting = (LightingProbe)RuntimeHelpers.GetUninitializedObject(typeof(LightingProbe));
             lighting.OnVisible = () =>
             {
-                Check(selectClip(default) == true, "lighting opts in even for partial edge sections");
+                Check(selectClip(default) == (shared ? true : (bool?)null), "REF opts in even for partial lighting sections");
                 return false;
             };
             lighting.DrawLayer();
@@ -628,7 +632,7 @@ public static class Audit
             var surface = Allocate<SurfaceLayer>();
             var seabed = Allocate<SurfaceLayer>();
             var layerDef = new PlanetLayerDef { defName = "Regression_Seabed" };
-            using var offsets = new NativeArray<int>(2, Allocator.Persistent);
+            using var offsets = new NativeArray<int>(3, Allocator.Persistent);
             Set<PlanetLayer>(seabed, "tileIDToNeighbors_offsets", offsets);
             Set<PlanetLayer>(surface, "isRootSurface", true);
             Set<PlanetLayer>(seabed, "layerId", 2);
@@ -748,7 +752,9 @@ public static class Audit
                 settings.SetValue(null, new RimExodus.RimExodusSettings { nativeNeighborRendering = true });
                 var plans = (List<RimExodus.Maps.MapRenderPlan>)AccessTools.Field(renderer.GetType(), "framePlans").GetValue(renderer)!;
                 var view = new CellRect(-32, 0, 64, 32);
-                plans.Add(new(target, Matrix4x4.identity, view));
+                var createView = AccessTools.Method(renderer.GetType(), "CreateView")
+                    .CreateDelegate<Func<Map, PlanetTile, Matrix4x4, CellRect, int, RimExodus.Maps.MapRenderPlan>>();
+                plans.Add(createView(target, target.Tile, Matrix4x4.identity, view, 0));
                 Set(renderer, "plansFrame", Time.frameCount);
                 var soil = new TerrainDef { defName = "Soil" };
                 var hole = new TerrainDef { defName = "RimExodus_Void" };
@@ -757,26 +763,32 @@ public static class Audit
                     map.cellIndices = new CellIndices(map);
                     map.terrainGrid = new TerrainGrid(map);
                     Array.Fill(map.terrainGrid.topGrid, soil);
-                    plans.Add(new(map, Matrix4x4.Translate(new Vector3(-24.375f, 0, -0.25f)), view,
-                        new RimExodus.Maps.MapRenderOptions { BackgroundOrder = plans.Count }));
+                    plans.Add(createView(map, map.Tile, Matrix4x4.Translate(new Vector3(-24.375f, 0, -0.25f)),
+                        view, plans.Count));
                 }
                 var point = new Vector3(-10.5f, 0, 12.875f);
                 bool Picks(Map expected) => RimExodus.SeamlessMapUtility.TryResolveMapPosition(point, target,
                     out var hit, out var local) && hit == expected && local == new IntVec3(13, 0, 13);
-                AddPlan(surfaceMap);
+                var rear = MakeMap(new PlanetTile(2, seabed), Allocate<MapParent>());
+                game.Maps.Add(rear);
+                AddPlan(rear);
                 AddPlan(source);
+                check(plans.All(p => p.Lighting == RimExodus.Maps.MapLightingMode.Continuous)
+                    && plans.Select(p => p.BackgroundOrder).SequenceEqual(new[] { 0, 1, 2 }),
+                    "focus and both neighbors share lighting stages without changing pick order");
                 CheckClick(-10.5f);
                 CheckClick(-10.25f);
                 int index = source.cellIndices.CellToIndex(13, 13);
                 source.terrainGrid.topGrid[index] = hole;
-                check(Picks(surfaceMap), "front void exposes rear terrain in the same frame");
+                check(Picks(rear), "front void exposes rear terrain in the same frame");
                 source.terrainGrid.topGrid[index] = soil;
                 plans.RemoveRange(1, 2);
                 check(!RimExodus.SeamlessMapUtility.TryResolveMapPosition(point, target, out _, out _),
                     "a frame miss cannot pick a culled neighbor");
                 AddPlan(source);
-                AddPlan(surfaceMap);
-                check(Picks(surfaceMap), "reversing submitted views reverses the selected map");
+                AddPlan(rear);
+                check(Picks(rear), "reversing submitted views reverses the selected map");
+                game.Maps.Remove(rear);
             }
             finally
             {
