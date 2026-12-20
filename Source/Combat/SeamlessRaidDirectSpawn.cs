@@ -414,10 +414,8 @@ namespace RimExodus
             return true;
         }
 
-        internal static IntVec3 FindStandaloneClusterPosition(Map map, MechClusterSketch sketch,
-            int maxTries, float spawnCloseToColonyChance)
+        internal static IntVec3 MapStandaloneCluster(IntVec3 native, ref Map map, MechClusterSketch sketch)
         {
-            var native = MechClusterUtility.FindClusterPosition(map, sketch, maxTries, spawnCloseToColonyChance);
             var plan = SeamlessRaidOuterSpawn.Current;
             if (!native.IsValid || plan?.TargetMap != map || plan.CandidateMaps == null || !plan.AllowCrossMap
                 || !SeamlessCombatCoords.Enabled || SeamlessDormancyManager.IsDormant(map)) return native;
@@ -440,6 +438,7 @@ namespace RimExodus
                 RimExodusLog.Message(RimExodusLogModule.Combat,
                     $"Mech cluster direct spawn: mapped {native} on attacked map {map.uniqueID} to {mapped} " +
                     $"on host map {plan.CrossHostMap.uniqueID}.");
+                map = plan.CrossHostMap;
                 return mapped;
             }
             finally
@@ -449,24 +448,20 @@ namespace RimExodus
             }
         }
 
-        internal static List<Thing> SpawnStandaloneCluster(IntVec3 center, Map map, MechClusterSketch sketch,
-            bool dropInPods, bool canAssaultColony, string questTag)
+        internal static void RegisterStandaloneCluster()
         {
             var plan = SeamlessRaidOuterSpawn.Current;
-            var host = plan?.EntrySelected == true && plan.TargetMap == map ? plan.CrossHostMap : null;
-            var spawned = MechClusterUtility.SpawnCluster(center, host ?? map, sketch, dropInPods,
-                canAssaultColony, questTag);
-            if (host == null) return spawned;
-
+            if (plan?.EntrySelected != true || plan.CrossHostMap == null) return;
             var continuity = SeamlessRaidContinuity.Current;
-            if (continuity == null) return spawned;
+            if (continuity == null) return;
+            // Cluster pawns may still be in pods. Their Lord identifies the actual deployment map.
             var seen = new HashSet<Lord>();
-            foreach (var pawn in spawned.OfType<Pawn>())
+            foreach (var pawn in SeamlessRaidOuterSpawn.WindowPawns)
             {
                 var lord = pawn.GetLord();
-                if (lord != null && seen.Add(lord)) continuity.RegisterDirectSquad(lord, map, null);
+                if (lord?.LordJob is LordJob_MechanoidDefendBase && lord.Map == plan.CrossHostMap && seen.Add(lord))
+                    continuity.RegisterDirectSquad(lord, plan.TargetMap, null);
             }
-            return spawned;
         }
 
         internal static bool TryResolveHostEntry(Predicate<IntVec3> validator, Map map,

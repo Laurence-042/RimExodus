@@ -27,6 +27,38 @@ else Audit.Run(args.Contains("preview-drift"), args.Contains("ref-backend"));
 
 public static class Audit
 {
+    static List<Thing> ClusterIntercept(IntVec3 center, Map map, MechClusterSketch sketch,
+        bool pods, bool assault, string tag) => new();
+
+    static IEnumerable<CodeInstruction> MatchCluster(IEnumerable<CodeInstruction> instructions)
+    {
+        var code = instructions.ToList();
+        var spawn = AccessTools.Method(typeof(MechClusterUtility), nameof(MechClusterUtility.SpawnCluster));
+        if (code.Any(i => (i.operand as MethodInfo)?.Name == "MapStandaloneCluster"))
+            throw new Exception("Cluster interceptor must run before placement mapping");
+        code.Single(i => i.Calls(spawn)).operand = AccessTools.Method(typeof(Audit), nameof(ClusterIntercept));
+        return code;
+    }
+
+    static void CheckClusterDeployment(Action<bool, string> check)
+    {
+        var worker = AccessTools.Method(typeof(IncidentWorker_MechCluster), "TryExecuteWorker");
+        var interceptor = new Harmony("RimExodus.Tests.ClusterInterceptor");
+        var match = AccessTools.Method(typeof(Audit), nameof(MatchCluster));
+        try
+        {
+            interceptor.Patch(worker, transpiler: new HarmonyMethod(match));
+            var code = PatchProcessor.GetCurrentInstructions(worker);
+            int mapping = code.FindIndex(i => (i.operand as MethodInfo)?.Name == "MapStandaloneCluster");
+            int deploy = code.FindIndex(i => i.Calls(AccessTools.Method(typeof(Audit), nameof(ClusterIntercept))));
+            check(mapping >= 2 && deploy > mapping + 7 && code[mapping - 2].opcode == OpCodes.Ldloca_S
+                && code[mapping - 1].opcode == OpCodes.Ldloc_1 && code[deploy - 7].opcode == OpCodes.Ldloc_2
+                && code[deploy - 6].opcode == OpCodes.Ldloc_0,
+                "standalone cluster maps center and host before third-party deployment");
+        }
+        finally { interceptor.Unpatch(worker, match); }
+    }
+
     private sealed class FogProbe
     {
         public static readonly Material DarkFogMat = (Material)RuntimeHelpers.GetUninitializedObject(typeof(Material));
@@ -185,6 +217,7 @@ public static class Audit
                 Check(Harmony.GetPatchInfo(method).Transpilers.Any(p => p.owner == harmony.Id
                     && p.PatchMethod.DeclaringType?.Assembly == assembly),
                     "direct raid generation transpiler bound: " + method.DeclaringType!.Name + "." + method.Name);
+            CheckClusterDeployment(Check);
             var raidExecute = AccessTools.Method(typeof(IncidentWorker_Raid), "TryExecuteWorker");
             var raidExecutePatches = Harmony.GetPatchInfo(raidExecute);
             Check(!raidExecutePatches.Transpilers.Any(p => p.owner == harmony.Id

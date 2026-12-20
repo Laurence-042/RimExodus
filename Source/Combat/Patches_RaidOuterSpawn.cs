@@ -359,7 +359,11 @@ namespace RimExodus
 
             static void Postfix(IncidentParms parms, bool __result)
             {
-                if (__result) SeamlessRaidOuterSpawn.LogUnusedPlan(parms);
+                if (__result)
+                {
+                    SeamlessRaidDirectSpawn.RegisterStandaloneCluster();
+                    SeamlessRaidOuterSpawn.LogUnusedPlan(parms);
+                }
                 SeamlessRaidOuterSpawn.End();
             }
 
@@ -369,30 +373,32 @@ namespace RimExodus
                 return __exception;
             }
 
-            static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+            // DeflectorShields matches the deployment call and may wrap it. Leave that entire
+            // sequence intact and pair the worker's map local with its center at selection time.
+            [HarmonyPriority(Priority.Last)]
+            static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions,
+                System.Reflection.MethodBase __originalMethod)
             {
                 var find = AccessTools.Method(typeof(MechClusterUtility), nameof(MechClusterUtility.FindClusterPosition),
                     new[] { typeof(Map), typeof(MechClusterSketch), typeof(int), typeof(float) });
-                var findDirect = AccessTools.Method(typeof(SeamlessRaidDirectSpawn),
-                    nameof(SeamlessRaidDirectSpawn.FindStandaloneClusterPosition));
-                var spawn = AccessTools.Method(typeof(MechClusterUtility), nameof(MechClusterUtility.SpawnCluster),
-                    new[] { typeof(IntVec3), typeof(Map), typeof(MechClusterSketch), typeof(bool), typeof(bool), typeof(string) });
-                var spawnDirect = AccessTools.Method(typeof(SeamlessRaidDirectSpawn),
-                    nameof(SeamlessRaidDirectSpawn.SpawnStandaloneCluster));
-                foreach (var instruction in instructions)
+                var code = new List<CodeInstruction>(instructions);
+                var locals = __originalMethod.GetMethodBody()?.LocalVariables;
+                int index = code.FindIndex(i => i.Calls(find));
+                if (locals == null || locals.Count < 2 || locals[0].LocalType != typeof(Map)
+                    || locals[1].LocalType != typeof(MechClusterSketch) || index < 0
+                    || index != code.FindLastIndex(i => i.Calls(find)))
                 {
-                    if (instruction.Calls(find))
-                    {
-                        instruction.opcode = OpCodes.Call;
-                        instruction.operand = findDirect;
-                    }
-                    else if (instruction.Calls(spawn))
-                    {
-                        instruction.opcode = OpCodes.Call;
-                        instruction.operand = spawnDirect;
-                    }
-                    yield return instruction;
+                    Log.Warning("[RimExodus] Unexpected mech cluster selection IL. Leaving incident placement unchanged.");
+                    return code;
                 }
+                code.InsertRange(index + 1, new[]
+                {
+                    CodeInstruction.LoadLocal(0, useAddress: true),
+                    CodeInstruction.LoadLocal(1),
+                    CodeInstruction.Call(typeof(SeamlessRaidDirectSpawn),
+                        nameof(SeamlessRaidDirectSpawn.MapStandaloneCluster))
+                });
+                return code;
             }
         }
 
