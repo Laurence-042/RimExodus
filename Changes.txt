@@ -14,6 +14,8 @@ If what you’re really asking is whether I’ll make more RimWorld mods in the 
 well, I guess, maybe, probably... yes? Honestly, creating RimWorld mods is sometimes even more fun than playing the game itself, and I do have some ideas for further utilizing the cross-map mechanics I developed for RimExodus. But don't get your hopes up too high; after all, I need to refocus on my own game development first. Even if it does get finished, it'll likely flop hard, and I'll just go back to being a corporate drone. Everyone knows how that life goes.
 
 未发布 / Unreleased
+- 修复接缝处泥土等地形贴图向地图外延伸的问题。
+  Fixed dirt and other terrain textures bleeding past map edges at seams.
 - 改善高兼容性邻图渲染下接缝处的光照、战雾与远景衔接，同时适配 Surveillance Shift 的迷雾和 GravTide 的水下效果。
   Improved lighting, fog of war and distant scenery at seams with high-compatibility neighbor rendering, including support for Surveillance Shift fog and GravTide underwater effects.
 - 开启高兼容性邻图渲染后，接缝处的积雪和积沙会随邻图的清扫和消融更新，减少边缘异常变淡的现象。采完对侧岩石后，接缝处的岩壁也会更新。
