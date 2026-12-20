@@ -14,6 +14,8 @@ If what you’re really asking is whether I’ll make more RimWorld mods in the 
 well, I guess, maybe, probably... yes? Honestly, creating RimWorld mods is sometimes even more fun than playing the game itself, and I do have some ideas for further utilizing the cross-map mechanics I developed for RimExodus. But don't get your hopes up too high; after all, I need to refocus on my own game development first. Even if it does get finished, it'll likely flop hard, and I'll just go back to being a corporate drone. Everyone knows how that life goes.
 
 未发布 / Unreleased
+- 修复 RimWorld 1.7 开启高兼容性邻图渲染后，接缝处被遮住的邻图植物和建筑仍会把影子投到前方地图上的问题。请同步更新 RimExodus Framework。
+  Fixed shadows from hidden plants and buildings on neighboring maps appearing on the foreground map near seams with high-compatibility neighbor rendering enabled on RimWorld 1.7. Please update RimExodus Framework as well.
 - RimWorld 1.7 开启高兼容性邻图渲染后，积雪变化时的内存分配有所减少。请同步更新 RimExodus Framework。
   On RimWorld 1.7, high-compatibility neighbor rendering now allocates less memory when snow depth changes. Please update RimExodus Framework as well.
 - RimWorld 1.7 开启高兼容性邻图渲染后，积雪和积沙的纹理能在接缝处对齐，切换到邻图时也能延续原来的纹理位置。请同步更新 RimExodus Framework。

@@ -18,6 +18,7 @@ namespace RimExodus
 #if RIMWORLD_1_7
         private readonly Dictionary<Map, CellRect> endlessHorizonViews = new Dictionary<Map, CellRect>();
         internal SnowMeshProbe SnowProbe { get; private set; }
+        internal ShadowMeshProbe ShadowProbe { get; private set; }
 #endif
         private bool registered;
         private bool wasEnabled;
@@ -29,8 +30,12 @@ namespace RimExodus
         {
             var rendering = MapRuntime.Current.Rendering;
 #if RIMWORLD_1_7
-            if (Enabled && RimExodusPerfProbe.Enabled) SnowProbe ??= new SnowMeshProbe();
-            else SnowProbe = null;
+            if (Enabled && RimExodusPerfProbe.Enabled)
+            {
+                SnowProbe ??= new SnowMeshProbe();
+                ShadowProbe ??= new ShadowMeshProbe();
+            }
+            else { SnowProbe = null; ShadowProbe = null; }
 #endif
             if (!registered)
             {
@@ -95,7 +100,11 @@ namespace RimExodus
             }
 #if RIMWORLD_1_7
             if (SnowProbe != null)
-                foreach (var plan in framePlans) plan.SnowProbe = SnowProbe;
+                foreach (var plan in framePlans)
+                {
+                    plan.SnowProbe = SnowProbe;
+                    plan.ShadowProbe = ShadowProbe;
+                }
 #endif
             output.AddRange(framePlans);
             plansFrame = Time.frameCount;
@@ -131,6 +140,7 @@ namespace RimExodus
                 Lighting = MapLightingMode.Continuous,
 #if RIMWORLD_1_7
                 SeparateSky = SeamlessEndlessHorizonCompat.TryPrepareSeparatedLighting,
+                IsolateSurfaceShadows = true,
 #endif
             });
         [HarmonyPatch(typeof(Game), nameof(Game.UpdatePlay))]

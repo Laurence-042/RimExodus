@@ -298,7 +298,9 @@ namespace RimExodus
                     .AppendLine();
             }
 #if RIMWORLD_1_7
-            Current.Game.GetComponent<SeamlessNativeRendering>()?.SnowProbe?.AppendAndReset(sb);
+            var rendering = Current.Game.GetComponent<SeamlessNativeRendering>();
+            rendering?.SnowProbe?.AppendAndReset(sb);
+            rendering?.ShadowProbe?.AppendAndReset(sb);
 #endif
             if (mapCompUpdateMs.Count > 0)
             {
