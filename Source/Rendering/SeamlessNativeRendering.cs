@@ -17,6 +17,7 @@ namespace RimExodus
         private int plansFrame = -1;
 #if RIMWORLD_1_7
         private readonly Dictionary<Map, CellRect> endlessHorizonViews = new Dictionary<Map, CellRect>();
+        internal SnowMeshProbe SnowProbe { get; private set; }
 #endif
         private bool registered;
         private bool wasEnabled;
@@ -27,6 +28,10 @@ namespace RimExodus
         private void PrepareFrame()
         {
             var rendering = MapRuntime.Current.Rendering;
+#if RIMWORLD_1_7
+            if (Enabled && RimExodusPerfProbe.Enabled) SnowProbe ??= new SnowMeshProbe();
+            else SnowProbe = null;
+#endif
             if (!registered)
             {
                 rendering.SetProvider(SeamlessFramework.Owner, CollectViews);
@@ -88,6 +93,10 @@ namespace RimExodus
                 endlessHorizonViews[plan.Source] = localView;
 #endif
             }
+#if RIMWORLD_1_7
+            if (SnowProbe != null)
+                foreach (var plan in framePlans) plan.SnowProbe = SnowProbe;
+#endif
             output.AddRange(framePlans);
             plansFrame = Time.frameCount;
         }

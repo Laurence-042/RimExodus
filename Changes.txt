@@ -14,6 +14,8 @@ If what you’re really asking is whether I’ll make more RimWorld mods in the 
 well, I guess, maybe, probably... yes? Honestly, creating RimWorld mods is sometimes even more fun than playing the game itself, and I do have some ideas for further utilizing the cross-map mechanics I developed for RimExodus. But don't get your hopes up too high; after all, I need to refocus on my own game development first. Even if it does get finished, it'll likely flop hard, and I'll just go back to being a corporate drone. Everyone knows how that life goes.
 
 未发布 / Unreleased
+- RimWorld 1.7 开启高兼容性邻图渲染后，积雪变化时的内存分配有所减少。请同步更新 RimExodus Framework。
+  On RimWorld 1.7, high-compatibility neighbor rendering now allocates less memory when snow depth changes. Please update RimExodus Framework as well.
 - RimWorld 1.7 开启高兼容性邻图渲染后，积雪和积沙的纹理能在接缝处对齐，切换到邻图时也能延续原来的纹理位置。请同步更新 RimExodus Framework。
   On RimWorld 1.7, high-compatibility neighbor rendering now aligns snow and sand textures across seams and keeps them in place when switching to a neighboring map. Please update RimExodus Framework as well.
 - 感谢 @jessefjxm 在 RimExodus PR #23 和 RimExodus Framework PR #1 中提出的雪面纹理对齐方案。原方案依赖每张地图的固定世界坐标，当前版本已改为按相邻地图的共边中点对齐。为保留现有的地图拼接和点击位置，我们沿用了纹理对齐思路，按地图实际显示位置实现，未直接合入这两个 PR。

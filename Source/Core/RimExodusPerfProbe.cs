@@ -297,6 +297,9 @@ namespace RimExodus
                     .Append(" gen2=+").Append(GC.CollectionCount(2) - Math.Max(lastGen2, 0))
                     .AppendLine();
             }
+#if RIMWORLD_1_7
+            Current.Game.GetComponent<SeamlessNativeRendering>()?.SnowProbe?.AppendAndReset(sb);
+#endif
             if (mapCompUpdateMs.Count > 0)
             {
                 sb.Append("  mapCompUpdate:");
