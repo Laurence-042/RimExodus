@@ -42,11 +42,9 @@ internal static class EndlessHorizonChecks
             new(map, Matrix4x4.identity, new CellRect(0, 0, 32, 32)),
             new(other, Matrix4x4.Translate(new Vector3(24.5f, 0f, 0f)), new CellRect(0, 0, 32, 32))
         };
-        var composite = (Dictionary<Map, IReadOnlyList<Vector2>>)compat
-            .GetMethod("BuildCompositeDrawAreas", BindingFlags.Static | BindingFlags.NonPublic)!
-            .Invoke(null, new object[] { map, plans })!;
-        var sourceArea = composite[map];
-        var otherArea = composite[other];
+        new RimExodus.Maps.MapSurfaceLayout().Prepare(plans, (_, _) => true);
+        var sourceArea = plans[0].HorizonArea;
+        var otherArea = plans[1].HorizonArea;
         check(Contains(sourceArea, new Vector2(28.24f, 16.5f))
             && !Contains(sourceArea, new Vector2(28.26f, 16.5f))
             && !Contains(otherArea, new Vector2(3.74f, 16.5f))

@@ -27,6 +27,14 @@ else Audit.Run(args.Contains("preview-drift"), args.Contains("ref-backend"));
 
 public static class Audit
 {
+    private sealed class FogProbe
+    {
+        public static readonly Material DarkFogMat = (Material)RuntimeHelpers.GetUninitializedObject(typeof(Material));
+        public Action Draw = null!;
+        [MethodImpl(MethodImplOptions.NoInlining)] public void Update() => Draw();
+        [MethodImpl(MethodImplOptions.NoInlining)] public void Soft() => throw new InvalidOperationException("soft fog");
+    }
+
     public static void BestAttackTarget(int value) { }
     public static void BestAttackTarget(string value) { }
     public static bool Global, OnThread, ThrowGetter;
@@ -72,7 +80,7 @@ public static class Audit
         void Check(bool ok, string label) { checks++; if (!ok) throw new Exception(label); }
         var assembly = typeof(RimExodus.RimExodusMod).Assembly;
         const BindingFlags statics = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
-        CheckSeamlessLayerTopology(assembly, statics, Check);
+        CheckSeamlessLayerTopology(assembly, statics, Check, checkHorizon: !drift);
         CheckVehicleCandidates(statics, Check);
         var preview = assembly.GetType("RimExodus.SeamlessMapPreviewCompat", true)!;
         if (!drift)
@@ -147,6 +155,28 @@ public static class Audit
             try { lighting.DrawLayer(); }
             catch (InvalidOperationException ex) when (ex.Message == "lighting probe") { }
             Check(selectClip(default) == null, "failed lighting draw restores automatic clipping");
+            new RimExodus.Maps.MapSurfaceLayout().Prepare(new[] { plan }, (_, _) => true);
+            var environment = assembly.GetType("RimExodus.SeamlessEnvironmentOverlays", true)!;
+            var scopeType = plan.GetType().Assembly.GetType("RimExodus.Maps.MapRenderScope", true)!;
+            var scope = RuntimeHelpers.GetUninitializedObject(scopeType);
+            AccessTools.Field(scopeType, "Plan").SetValue(scope, plan);
+            var currentScope = AccessTools.Field(scopeType, "current");
+            var probe = new FogProbe();
+            foreach (var (method, prefix) in new[] { ("Update", "HardFog"), ("Soft", "Prefix") })
+                harmony.Patch(AccessTools.Method(typeof(FogProbe), method), new HarmonyMethod(environment, prefix),
+                    finalizer: new HarmonyMethod(environment, "Finalizer"));
+            probe.Draw = () =>
+            {
+                Check(plan.ClipEnvironment.enabled && ReferenceEquals(plan.ClipEnvironment.only, FogProbe.DarkFogMat)
+                    && selectClip(default) == false, "Hard fog excludes unrelated submissions");
+                try { probe.Soft(); }
+                catch (InvalidOperationException ex) when (ex.Message == "soft fog") { }
+                Check(ReferenceEquals(plan.ClipEnvironment.only, FogProbe.DarkFogMat), "Failed nested fog restores material filter");
+            };
+            currentScope.SetValue(null, scope);
+            try { probe.Update(); }
+            finally { currentScope.SetValue(null, null); }
+            Check(!plan.ClipEnvironment.enabled, "Fog scope restores unselected terrain");
             foreach (var method in new[]
             {
                 AccessTools.Method(typeof(IncidentWorker_Raid), nameof(IncidentWorker_Raid.TryGenerateRaidInfo)),
@@ -781,8 +811,8 @@ public static class Audit
                 var plans = (List<RimExodus.Maps.MapRenderPlan>)AccessTools.Field(renderer.GetType(), "framePlans").GetValue(renderer)!;
                 var view = new CellRect(-32, 0, 64, 32);
                 var createView = AccessTools.Method(renderer.GetType(), "CreateView")
-                    .CreateDelegate<Func<Map, PlanetTile, Matrix4x4, CellRect, int, RimExodus.Maps.MapRenderPlan>>();
-                plans.Add(createView(target, target.Tile, Matrix4x4.identity, view, 0));
+                    .CreateDelegate<Func<Map, Matrix4x4, CellRect, int, RimExodus.Maps.MapRenderPlan>>();
+                plans.Add(createView(target, Matrix4x4.identity, view, 0));
                 Set(renderer, "plansFrame", Time.frameCount);
                 var soil = new TerrainDef { defName = "Soil" };
                 var hole = new TerrainDef { defName = "RimExodus_Void" };
@@ -791,7 +821,7 @@ public static class Audit
                     map.cellIndices = new CellIndices(map);
                     map.terrainGrid = new TerrainGrid(map);
                     Array.Fill(map.terrainGrid.topGrid, soil);
-                    plans.Add(createView(map, map.Tile, Matrix4x4.Translate(new Vector3(-24.375f, 0, -0.25f)),
+                    plans.Add(createView(map, Matrix4x4.Translate(new Vector3(-24.375f, 0, -0.25f)),
                         view, plans.Count));
                 }
                 var point = new Vector3(-10.5f, 0, 12.875f);

@@ -13,6 +13,7 @@ namespace RimExodus
     {
         private readonly List<SeamlessTileGraph.NeighborInfo> neighbors = new List<SeamlessTileGraph.NeighborInfo>();
         private readonly List<MapRenderPlan> framePlans = new List<MapRenderPlan>();
+        private readonly MapSurfaceLayout layout = new MapSurfaceLayout();
         private int plansFrame = -1;
 #if RIMWORLD_1_7
         private readonly Dictionary<Map, CellRect> endlessHorizonViews = new Dictionary<Map, CellRect>();
@@ -35,6 +36,7 @@ namespace RimExodus
             {
                 foreach (var map in Find.Maps)
                     if (map.GetComponent<SeamlessTileManager>() is { } manager) manager.edgeLayersStale = true;
+                layout.Clear();
                 rendering.Clear();
                 SeamlessTileRenderer.ReleaseForRenderPathChange();
                 wasEnabled = Enabled;
@@ -49,7 +51,7 @@ namespace RimExodus
 #endif
             if (!Enabled) return;
             var hostTile = SeamlessTileRegistry.GetMapWorldTile(host);
-            if (!hostTile.Valid) return;
+            if (!hostTile.Valid) { layout.Clear(); return; }
             neighbors.Clear();
             SeamlessTileGraph.PopulateNeighbors(host, neighbors);
             var view = Find.CameraDriver.CurrentViewRect.ExpandedBy(1);
@@ -58,20 +60,16 @@ namespace RimExodus
             // the uncut source-local camera rect so its ring remains visible beyond that rectangle.
             endlessHorizonViews[host] = view;
 #endif
-            framePlans.Add(CreateView(host, hostTile, Matrix4x4.identity, view, 0));
+            framePlans.Add(CreateView(host, Matrix4x4.identity, view, 0));
             foreach (var neighbor in neighbors)
             {
-                if (!SeamlessSpatialQueries.Available(neighbor.map)
+                if (!SeamlessSpatialQueries.Available(neighbor.map) || MapRuntime.Current.StoppedByPolicy(neighbor.map)
                     || !SeamlessViewProjection.TryProject(neighbor.map, Vector3.zero, host, out var offset)) continue;
-                framePlans.Add(CreateView(neighbor.map, neighbor.map.Tile, Matrix4x4.Translate(offset),
+                framePlans.Add(CreateView(neighbor.map, Matrix4x4.Translate(offset),
                     view, framePlans.Count));
             }
-#if RIMWORLD_1_7
-            // Every EH domain must be derived from the same frozen host-space plan set. Pairwise
-            // source offsets are not transitive under the world projection, so independently
-            // calculated neighbor regions can overlap or leave cracks between two outer maps.
-            SeamlessEndlessHorizonCompat.PrepareCompositeRegions(host, framePlans);
-#endif
+            // Use all candidates, including off-screen neighbors, to keep bisectors stable while panning.
+            layout.Prepare(framePlans, SeamlessMapUtility.HasTerrain);
             // Keep only submitted views, in draw order. REF reuses its output buffer.
             for (int i = framePlans.Count - 1; i > 0; --i)
             {
@@ -79,9 +77,9 @@ namespace RimExodus
                 var localView = plan.Transform.LocalView(view);
                 var visibleBounds = CellRect.WholeMap(plan.Source);
 #if RIMWORLD_1_7
-                visibleBounds = visibleBounds.ExpandedBy(SeamlessEndlessHorizonCompat.VisibilityPadding(plan.Source));
+                visibleBounds = visibleBounds.ExpandedBy(SeamlessEndlessHorizonCompat.VisibilityPadding(plan));
 #endif
-                if (!localView.Overlaps(visibleBounds) || MapRuntime.Current.StoppedByPolicy(plan.Source))
+                if (!localView.Overlaps(visibleBounds))
                 {
                     framePlans.RemoveAt(i);
                     continue;
@@ -117,11 +115,10 @@ namespace RimExodus
 
 #endif
 
-        private static MapRenderPlan CreateView(Map map, PlanetTile tile, Matrix4x4 transform, CellRect view, int order)
+        private static MapRenderPlan CreateView(Map map, Matrix4x4 transform, CellRect view, int order)
             => new MapRenderPlan(map, transform, view, new MapRenderOptions
             {
                 BackgroundOrder = order,
-                OverlayFootprint = SeamlessPolygonGeometry.GetCachedPolygonVertices(tile, map.Size.x),
                 Lighting = MapLightingMode.Continuous,
 #if RIMWORLD_1_7
                 SeparateSky = SeamlessEndlessHorizonCompat.TryPrepareSeparatedLighting,

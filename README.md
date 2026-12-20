@@ -278,7 +278,9 @@ sealed class MySeamlessMaps : SeamlessMapProvider
 
 ### 接入第三方覆盖层
 
-在绘制计划中用 `OverlayFootprint` 提供源图局部凸轮廓。REF 默认裁切 X/Z 跨度均至少 17 格的可读平面三角分区，并保留任一轴超过半图的整图或长条规则；更小的自定义覆盖层可用 `OverlayClipSelector` 选择需要裁切的提交。
+RE 高兼容性渲染仅裁切明确接入的图层。积雪、积沙按有地形的格子显示。天光、战雾等叠加效果按显示空间中的最近地图中心分区。第三方环境覆盖层可在绘制期间暂存 `MapRenderPlan.CurrentNativeView.ClipEnvironment`，设为 `(true, null)`，在 `finally` 恢复。若同一回调还绘制其他内容，第二项传入该覆盖层独占的材质。先检查当前计划及其 `HorizonArea` 均非空。
+
+自行提供计划且未使用 `MapSurfaceLayout` 时，仍可用 `OverlayFootprint` 提供源图局部凸轮廓。REF 默认裁切 X/Z 跨度均至少 17 格的可读平面三角分区，并保留任一轴超过半图的整图或长条规则；更小的自定义覆盖层可用 `OverlayClipSelector` 选择需要裁切的提交。
 
 - 返回 `true`，即使网格很小也参与裁切。
 - 返回 `false`，跳过本次裁切。

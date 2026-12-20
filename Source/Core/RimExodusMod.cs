@@ -118,6 +118,7 @@ namespace RimExodus
             // 成功标志 = "Melee Animation compat: bound IsPawnValid shadow-caravan allowance"。
             SeamlessMeleeAnimationCompat.Register(harmony);
             SeamlessSurveillanceCompat.Register(harmony);
+            SeamlessEnvironmentOverlays.Register(harmony);
 
             // Colony Groups replaces the visible bar with its own cache; filter that cache as well.
             SeamlessColonyGroupsCompat.Register(harmony);

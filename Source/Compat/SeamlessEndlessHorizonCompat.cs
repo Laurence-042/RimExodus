@@ -26,10 +26,6 @@ namespace RimExodus
 
         private static readonly ConditionalWeakTable<Map, MapRegion> regions = new();
         private static readonly List<SeamlessTileGraph.NeighborInfo> neighbors = new();
-        private static readonly Dictionary<Map, IReadOnlyList<Vector2>> compositeDrawAreas = new();
-        private static readonly List<CompositePlanKey> compositePlans = new();
-        private static int compositeDrawAreaFrame = -1;
-        private static Map compositeDrawAreaHost;
         private static Material skyTintMaterial;
 
         private static Func<Map, bool> isActive;
@@ -52,74 +48,6 @@ namespace RimExodus
             if (!EnsureConfigured(map)) return null;
             try { return SkyTintMaterial; }
             catch (Exception ex) { Warn(map, "sky material", ex); return null; }
-        }
-
-        /// <summary>
-        /// Freeze one host-space Voronoi partition for every map that can participate in this
-        /// composite view. The same display-space bisector is transformed back into each source,
-        /// so outer neighbors cannot derive conflicting seams from their own integer link offsets.
-        /// </summary>
-        internal static void PrepareCompositeRegions(Map host, IReadOnlyList<MapRenderPlan> plans)
-        {
-            compositeDrawAreaFrame = Time.frameCount;
-            if (CompositePlansMatch(host, plans)) return;
-            compositeDrawAreaHost = host;
-            compositeDrawAreas.Clear();
-            compositePlans.Clear();
-            if (host == null || plans == null || plans.Count == 0) return;
-            for (var i = 0; i < plans.Count; i++)
-                compositePlans.Add(new CompositePlanKey(plans[i].Source, plans[i].Transform.Matrix));
-            foreach (var pair in BuildCompositeDrawAreas(host, plans))
-                compositeDrawAreas[pair.Key] = pair.Value;
-        }
-
-        private static bool CompositePlansMatch(Map host, IReadOnlyList<MapRenderPlan> plans)
-        {
-            if (host != compositeDrawAreaHost || plans == null || plans.Count != compositePlans.Count) return false;
-            for (var i = 0; i < plans.Count; i++)
-                if (plans[i].Source != compositePlans[i].Map
-                    || !plans[i].Transform.Matrix.Equals(compositePlans[i].Transform)) return false;
-            return true;
-        }
-
-        private static Dictionary<Map, IReadOnlyList<Vector2>> BuildCompositeDrawAreas(Map host,
-            IReadOnlyList<MapRenderPlan> plans)
-        {
-            const float far = 2000f;
-            var result = new Dictionary<Map, IReadOnlyList<Vector2>>();
-            var centers = new Vector2[plans.Count];
-            for (var i = 0; i < plans.Count; i++)
-            {
-                var map = plans[i].Source;
-                var point = plans[i].Transform.ToDisplay(new Vector3(map.Size.x * .5f, 0f, map.Size.z * .5f));
-                centers[i] = new Vector2(point.x, point.z);
-            }
-            for (var i = 0; i < plans.Count; i++)
-            {
-                var display = new List<Vector2>
-                {
-                    new(-far, -far),
-                    new(host.Size.x + far, -far),
-                    new(host.Size.x + far, host.Size.z + far),
-                    new(-far, host.Size.z + far)
-                };
-                for (var j = 0; j < plans.Count && display.Count >= 3; j++)
-                {
-                    if (i == j) continue;
-                    var normal = centers[j] - centers[i];
-                    if (normal.sqrMagnitude < .001f) continue;
-                    display = Clip(display, normal,
-                        (centers[j].sqrMagnitude - centers[i].sqrMagnitude) * .5f);
-                }
-                var local = new List<Vector2>(display.Count);
-                foreach (var point in display)
-                {
-                    var mapped = plans[i].Transform.ToLocal(new Vector3(point.x, 0f, point.y));
-                    local.Add(new Vector2(mapped.x, mapped.z));
-                }
-                result[plans[i].Source] = local;
-            }
-            return result;
         }
 
         internal static void Register()
@@ -280,9 +208,10 @@ namespace RimExodus
             }
         }
 
-        internal static int VisibilityPadding(Map map)
+        internal static int VisibilityPadding(MapRenderPlan plan)
         {
-            if (!EnsureConfigured(map)) return 0;
+            var map = plan.Source;
+            if (!EnsureConfigured(map, plan)) return 0;
             try { return Math.Max(0, drawExtent(map)); }
             catch (Exception ex)
             {
@@ -291,7 +220,7 @@ namespace RimExodus
             }
         }
 
-        private static bool EnsureConfigured(Map map)
+        private static bool EnsureConfigured(Map map, MapRenderPlan plan = null)
         {
             if (!ready || map == null) return false;
             // EH's multi-map recipe requires every visible map to receive Draw. Only REF's native
@@ -320,11 +249,8 @@ namespace RimExodus
                 neighbors.Clear();
                 SeamlessTileGraph.PopulateNeighbors(map, neighbors);
                 neighbors.RemoveAll(info => !SeamlessSpatialQueries.Available(info.map));
-                var drawArea = compositeDrawAreaFrame == Time.frameCount
-                    && compositeDrawAreaHost == Current.Game?.CurrentMap
-                    && compositeDrawAreas.TryGetValue(map, out var prepared)
-                        ? prepared
-                        : null;
+                plan ??= MapRenderPlan.CurrentNativeView;
+                var drawArea = plan?.Source == map ? plan.HorizonArea : null;
                 regions.TryGetValue(map, out var existing);
                 if (existing != null && existing.Matches(tile, neighbors, drawArea)) return true;
 
@@ -444,25 +370,12 @@ namespace RimExodus
             private static IReadOnlyList<Vector2> BuildDrawArea(Map map,
                 List<SeamlessTileGraph.NeighborInfo> neighbors)
             {
-                const float far = 2000f;
-                var polygon = new List<Vector2>
-                {
-                    new(-far, -far),
-                    new(map.Size.x + far, -far),
-                    new(map.Size.x + far, map.Size.z + far),
-                    new(-far, map.Size.z + far)
-                };
-                var center = new Vector2(map.Size.x * .5f, map.Size.z * .5f);
+                var centers = new List<Vector2> { new(map.Size.x * .5f, map.Size.z * .5f) };
                 foreach (var neighbor in neighbors)
-                {
-                    if (!SeamlessViewProjection.TryProject(neighbor.map, Vector3.zero, map, out var offset)) continue;
-                    var other = new Vector2(neighbor.map.Size.x * .5f + offset.x,
-                        neighbor.map.Size.z * .5f + offset.z);
-                    var normal = other - center;
-                    if (normal.sqrMagnitude < .001f) continue;
-                    polygon = Clip(polygon, normal, (other.sqrMagnitude - center.sqrMagnitude) * .5f);
-                }
-                return polygon;
+                    if (SeamlessViewProjection.TryProject(neighbor.map, Vector3.zero, map, out var offset))
+                        centers.Add(new Vector2(neighbor.map.Size.x * .5f + offset.x,
+                            neighbor.map.Size.z * .5f + offset.z));
+                return MapSurfaceLayout.Region(map.Size, centers, 0);
             }
 
             private static Mesh BuildSkyTintMesh(IReadOnlyList<Vector2> polygon)
@@ -518,38 +431,6 @@ namespace RimExodus
             }
         }
 
-        private static List<Vector2> Clip(List<Vector2> polygon, Vector2 normal, float limit)
-        {
-            const float epsilon = .001f;
-            var clipped = new List<Vector2>();
-            if (polygon.Count == 0) return clipped;
-            var previous = polygon[polygon.Count - 1];
-            var previousDistance = limit - Vector2.Dot(normal, previous);
-            foreach (var point in polygon)
-            {
-                var distance = limit - Vector2.Dot(normal, point);
-                if ((distance >= -epsilon) != (previousDistance >= -epsilon))
-                {
-                    var t = previousDistance / (previousDistance - distance);
-                    clipped.Add(Vector2.LerpUnclamped(previous, point, t));
-                }
-                if (distance >= -epsilon) clipped.Add(point);
-                previous = point;
-                previousDistance = distance;
-            }
-            return clipped;
-        }
-
-        private readonly struct CompositePlanKey
-        {
-            internal readonly Map Map;
-            internal readonly Matrix4x4 Transform;
-            internal CompositePlanKey(Map map, Matrix4x4 transform)
-            {
-                Map = map;
-                Transform = transform;
-            }
-        }
     }
 }
 #endif
