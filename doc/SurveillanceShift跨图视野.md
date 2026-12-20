@@ -12,7 +12,7 @@ SS 适配自动软检测，适用于 legacy 和 REF 两种底层。视野计算�
 
 参考为 `_references/Surveillance-Shift.installed/1.6/Source`；安装快照包含 1.7 shader，但仍使用该 C# 实现。保留 SS 的观察者选择、SightRadius、视力倍率、倒地视距、Perspective Shift 模式、对讲机、监控/供电/值守条件。只把 `ShadowCaster.ComputeFieldOfView` / `ComputeConeFieldOfView` 的输入映射到联合障碍数据，并将结果回写真实图。
 
-联合数据使用一张**未登记的 Map 数据容器**满足 SS 原算法直接读取 `Size`、`cellIndices`、`edificeGrid`、`roofGrid` 的签名。它不进入 Find.Maps，不初始化游戏组件，不运行 tick、生成、存读档或 Map.Dispose。建筑引用仍指向真实图中的建筑，不改变 Map/Position，不复制 SS 的 shadow-casting 算法。未解析格使用专用不透明占位数据；高塔忽略墙体时另检查沿途是否都有真实地址，防止跨过不存在的地图。
+批次在入队时登记空间，同图只成功捕获一次。每个视野窗口保留 REF 密集地址快照。联合数据使用一张**未登记的 Map 数据容器**满足 SS 原算法直接读取 `Size`、`cellIndices`、`edificeGrid`、`roofGrid` 的签名。它不进入 Find.Maps，不初始化游戏组件，不运行 tick、生成、存读档或 Map.Dispose。建筑引用仍指向真实图中的建筑，不改变 Map/Position，不复制 SS 的 shadow-casting 算法。高塔检查窗口边界和障碍数组中的专用不可用标记，能越过普通墙体，不能越过缺图区域。
 
 普通 Pawn、载员载具、圆形摄像头、壁挂摄像头锥形视野、高塔、对讲机都消费原 ShadowCaster 入口。墙角夹缝、透明墙兼容和高塔屋顶规则沿用 SS。独立的 `CanWatchtowerSee` 行为查询不自动跨图化；摄像头建造/选择时的 `CameraViewPreview` 只读本图预览数组，仍显示原本本图范围，不写跨图迷雾。
 

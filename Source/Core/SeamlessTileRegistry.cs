@@ -45,11 +45,8 @@ namespace RimExodus
             if (!currentWorldTile.Valid) return false;
 
             // 当前地块多边形：cell 在内则归属当前地块。
-            var currentVerts = SeamlessPolygonGeometry.BuildPolygonVertices(currentWorldTile, currentMap.Size.x);
-            if (SeamlessPolygonGeometry.ContainsPoint(currentVerts, currentMap.Size.x, currentCell))
-            {
+            if (SeamlessPolygonGeometry.BuildSeamBand(currentWorldTile, currentMap.Size.x).ContainsCenter(currentCell))
                 return false;
-            }
 
             // 不在当前地块多边形内：查覆盖该格的邻居。
             foreach (var info in SeamlessTileGraph.GetAllNeighbors(currentMap))
@@ -59,8 +56,7 @@ namespace RimExodus
 
                 var neighborWorldTile = GetMapWorldTile(info.map);
                 if (!neighborWorldTile.Valid) continue;
-                var neighborVerts = SeamlessPolygonGeometry.BuildPolygonVertices(neighborWorldTile, info.map.Size.x);
-                if (SeamlessPolygonGeometry.ContainsPoint(neighborVerts, info.map.Size.x, neighborLocal))
+                if (SeamlessPolygonGeometry.BuildSeamBand(neighborWorldTile, info.map.Size.x).ContainsCenter(neighborLocal))
                 {
                     ownerMap = info.map;
                     ownerLocalCell = neighborLocal;

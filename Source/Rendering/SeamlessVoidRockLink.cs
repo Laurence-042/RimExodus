@@ -38,16 +38,10 @@ namespace RimExodus
         /// 4. 对应关系（距缝切比雪夫距离）：0 = 两图离散边互为镜像；1 = 本图 Inner/OuterRing ↔
         ///    对侧 Outer/InnerRing（空间重叠）；2 = 本图 T·1 ↔ 对侧 OuterStrip·1（本条铺设带）。
     ///
-    /// 已知限制（用户接受，观察项）：分支假设与后来实际生成的对端不一致时（如按 own snapshot
-    /// 铺了 link 但对端该处无岩，或对端岩石后被开采），该处显示连续（视觉滞后，无功能影响）。
-    /// 不追对端动态变化。
+    /// 高兼容性绘制时由 SeamlessEdgeLayers 优先读取活跃邻图，链接物保留作回退。
     /// </summary>
     internal static class SeamlessVoidRockLink
     {
-        // 一致性采样窗口 = 原版权威数组 GenAdj.AdjacentCellsAndInside（含中心 9 格 = 切比雪夫 1，
-        // SeamlessGridMath 统一口径，勿自建）。
-        private static readonly IntVec3[] _window1 = GenAdj.AdjacentCellsAndInside;
-
         /// <summary>per-邻居参考（offset 现算与邻居表登记同公式恒等；map 为 null = 未生成或已封存）。</summary>
         private struct NeighborRef
         {
@@ -92,41 +86,22 @@ namespace RimExodus
                 // 实况校验：外条带应全为 void（几何与铺设同口径，防御异常态）。
                 if (map.terrainGrid.TerrainAt(cell) != voidDef) continue;
 
-                // 幂等查重。
-                var existing = map.thingGrid.ThingsListAtFast(cell);
-                var hasLink = false;
-                for (var i = 0; i < existing.Count; i++)
-                {
-                    if (existing[i].def == linkDef) { hasLink = true; break; }
-                }
-                if (hasLink) continue;
+                if (cell.GetFirstThing(map, linkDef) != null) continue;
 
                 // 条件 2：岩体延续判据。按最近边归属邻居（找不到边的顶点楔形区退化为
                 // 逐邻居探测，任一命中即铺——与已生成分支语义一致）。
                 var edgeIdx = SeamlessPolygonGeometry.FindClosestEdgeIndex(verts, cell.x + 0.5f, cell.z + 0.5f);
-                var decided = false;
-                if (edgeIdx >= 0 && edgeIdx < _neighborRefs.Count)
+                bool single = (uint)edgeIdx < (uint)_neighborRefs.Count;
+                int end = single ? edgeIdx + 1 : _neighborRefs.Count;
+                for (int i = single ? edgeIdx : 0; i < end; i++)
                 {
-                    var nref = _neighborRefs[edgeIdx];
-                    decided = nref.map != null
-                        ? NeighborHasRockAt(nref, cell)
-                        : OwnSnapshotHasRockAt(ownBuildingSnapshot, map, cell);
-                }
-                else
-                {
-                    for (var i = 0; i < _neighborRefs.Count && !decided; i++)
-                    {
-                        var nref = _neighborRefs[i];
-                        decided = nref.map != null
-                            ? NeighborHasRockAt(nref, cell)
-                            : OwnSnapshotHasRockAt(ownBuildingSnapshot, map, cell);
-                    }
-                }
-
-                if (decided)
-                {
+                    var nref = _neighborRefs[i];
+                    bool linked = nref.map != null ? NeighborHasRockAt(nref, cell)
+                        : ownBuildingSnapshot != null && HasRock(map, cell, ownBuildingSnapshot);
+                    if (!linked) continue;
                     GenSpawn.Spawn(ThingMaker.MakeThing(linkDef), cell, map);
                     placed++;
+                    break;
                 }
             }
 
@@ -174,31 +149,21 @@ namespace RimExodus
         /// </summary>
         private static bool NeighborHasRockAt(NeighborRef nref, IntVec3 cell)
         {
-            var aX = cell.x - nref.offset.x;
-            var aZ = cell.z - nref.offset.z;
-            for (var i = 0; i < _window1.Length; i++)
-            {
-                var probe = new IntVec3(aX + _window1[i].x, 0, aZ + _window1[i].z);
-                if (SeamlessSeamOverride.TryReadRockReference(nref.map, nref.worldTile, probe, out var rockDef)
-                    && rockDef != null)
-                {
-                    return true;
-                }
-            }
+            foreach (var delta in GenAdj.AdjacentCellsAndInside)
+                if (SeamlessSeamOverride.TryReadRockReference(nref.map, nref.worldTile, cell - nref.offset + delta,
+                    out var rockDef) && rockDef != null) return true;
             return false;
         }
 
-        /// <summary>own 分支：本图 389 备份的清理前原生岩体在 c 的 3×3 邻域内有岩（邻居未生成时的延续假设）。</summary>
-        private static bool OwnSnapshotHasRockAt(ThingDef[] ownBuildingSnapshot, Map map, IntVec3 cell)
+        // Generation can use the pre-cut snapshot. Rendering uses only live, non-void rock.
+        internal static bool HasRock(Map map, IntVec3 center, ThingDef[] snapshot = null)
         {
-            if (ownBuildingSnapshot == null) return false;
-            var w = map.Size.x; var h = map.Size.z;
-            for (var i = 0; i < _window1.Length; i++)
+            foreach (var delta in GenAdj.AdjacentCellsAndInside)
             {
-                var x = cell.x + _window1[i].x;
-                var z = cell.z + _window1[i].z;
-                if (x < 0 || z < 0 || x >= w || z >= h) continue;
-                if (ownBuildingSnapshot[map.cellIndices.CellToIndex(new IntVec3(x, 0, z))] != null) return true;
+                var c = center + delta;
+                if (!c.InBounds(map)) continue;
+                if (snapshot != null ? snapshot[map.cellIndices.CellToIndex(c)] != null
+                    : SeamlessMapUtility.HasTerrain(map, c) && SeamlessSeamOverride.RockDefAt(map, c) != null) return true;
             }
             return false;
         }

@@ -109,6 +109,9 @@ namespace RimExodus
         public static void RefreshEnterSpotArrivals(Map map)
         {
             if (map == null) return;
+            // The same topology change invalidates borrowed samples even on maps without spots.
+            if (SeamlessNativeRendering.Enabled && map.GetComponent<SeamlessTileManager>() is { } manager)
+                manager.edgeLayersStale = true;
             var enterSpotDef = DefDatabase<ThingDef>.GetNamedSilentFail("RimExodus_SeamlessEnterSpot");
             if (enterSpotDef == null) return;
 

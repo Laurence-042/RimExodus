@@ -77,6 +77,7 @@ namespace RimExodus
         /// 新图生成后首 tick 多刷一次幂等无害；休眠图首 tick 不跑，由 Sleep/Wake 的双端刷新覆盖。
         /// </summary>
         private bool enterSpotArrivalsStale = true;
+        internal bool edgeLayersStale;
 
         /// <summary>
         /// 正在经 RimExodus 预加载链原生生成 Settlement 据点图（try/finally 维护，勿手工置位）。

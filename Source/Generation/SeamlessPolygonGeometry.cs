@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using RimWorld;
 using RimWorld.Planet;
@@ -54,6 +55,15 @@ namespace RimExodus
         /// </summary>
         public sealed class SeamBandInfo
         {
+            private readonly BitArray centerInside;
+            internal readonly int Size;
+
+            public SeamBandInfo() { }
+            internal SeamBandInfo(int size, BitArray centers) { Size = size; centerInside = centers; }
+
+            internal bool ContainsCenter(IntVec3 cell) =>
+                (uint)cell.x < (uint)Size && (uint)cell.z < (uint)Size && centerInside[cell.z * Size + cell.x];
+
             /// <summary>离散边圈 D：格方块 [x,x+1]×[z,z+1] 与任一连续边线段相交（含角点接触）的格集合。横跨连续边，不参与内外分类。</summary>
             public readonly HashSet<IntVec3> DiscreteEdge = new();
 
@@ -96,7 +106,8 @@ namespace RimExodus
             if (seamBandCache.TryGetValue(key, out var cached)) return cached;
 
             var verts = BuildPolygonVertices(worldTile, mapSize);
-            var info = new SeamBandInfo();
+            var centers = new BitArray(mapSize * mapSize);
+            var info = new SeamBandInfo(mapSize, centers);
             if (verts.Count >= 3)
             {
                 // 离散边圈：每条连续边的 bbox（膨胀 1 格容接触）内做精确线段-格方块相交测试。
@@ -132,11 +143,15 @@ namespace RimExodus
                     }
                 }
 
-                // 三圈分类：B−D 按格中心在多边形内/外分带内圈/带外圈。
+                // 离散边也记录格中心归属，但不参与内外圈分类。
+                var visited = new BitArray(centers.Length);
                 foreach (var c in info.Band)
                 {
+                    var index = c.z * mapSize + c.x;
+                    visited[index] = true;
+                    centers[index] = ContainsPoint(verts, mapSize, c);
                     if (info.DiscreteEdge.Contains(c)) continue;
-                    if (ContainsPointAt(verts, c.x + 0.5f, c.z + 0.5f)) info.InnerRing.Add(c);
+                    if (centers[index]) info.InnerRing.Add(c);
                     else info.OuterRing.Add(c);
                 }
                 info.TransportRing.UnionWith(info.DiscreteEdge);
@@ -147,8 +162,6 @@ namespace RimExodus
                 // 两者都穷尽存储：混合范围数据驱动（strip 命中过滤），权重按 a 的位置衰减
                 // （接近源六边形高 → 源方形边 0，见 SeamlessSeamOverride）。
                 var frontier = new List<IntVec3>(info.Band);
-                var visitedCore = new HashSet<IntVec3>(info.Band);
-                var visitedOuter = new HashSet<IntVec3>(info.Band);
                 var k = 0;
                 while (frontier.Count > 0)
                 {
@@ -161,21 +174,21 @@ namespace RimExodus
                         {
                             var n = new IntVec3(c.x + ring[i].x, 0, c.z + ring[i].z);
                             if (n.x < 0 || n.x >= mapSize || n.z < 0 || n.z >= mapSize) continue;
-                            var centerIn = ContainsPointAt(verts, n.x + 0.5f, n.z + 0.5f);
-                            if (centerIn)
+                            var index = n.z * mapSize + n.x;
+                            if (visited[index]) continue;
+                            visited[index] = true;
+                            centers[index] = ContainsPoint(verts, mapSize, n);
+                            if (centers[index])
                             {
-                                if (!visitedCore.Add(n)) continue;
                                 info.TransitionBand.Add(n);
                                 info.TransitionDepth[n] = k;
-                                next.Add(n);
                             }
                             else
                             {
-                                if (!visitedOuter.Add(n)) continue;
                                 info.OuterStrip.Add(n);
                                 info.OuterStripDepth[n] = k;
-                                next.Add(n);
                             }
+                            next.Add(n);
                         }
                     }
                     frontier = next;
@@ -232,6 +245,8 @@ namespace RimExodus
         internal static bool IsVoidCell(SeamBandInfo band, PlanetTile worldTile, int mapSize, IntVec3 cell)
         {
             if (band.Band.Contains(cell)) return false;
+            if (band.Size == mapSize && (uint)cell.x < (uint)mapSize && (uint)cell.z < (uint)mapSize)
+                return !band.ContainsCenter(cell);
             return !ContainsPointAt(BuildPolygonVertices(worldTile, mapSize), cell.x + 0.5f, cell.z + 0.5f);
         }
 

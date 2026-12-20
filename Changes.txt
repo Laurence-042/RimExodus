@@ -14,6 +14,10 @@ If what you’re really asking is whether I’ll make more RimWorld mods in the 
 well, I guess, maybe, probably... yes? Honestly, creating RimWorld mods is sometimes even more fun than playing the game itself, and I do have some ideas for further utilizing the cross-map mechanics I developed for RimExodus. But don't get your hopes up too high; after all, I need to refocus on my own game development first. Even if it does get finished, it'll likely flop hard, and I'll just go back to being a corporate drone. Everyone knows how that life goes.
 
 未发布 / Unreleased
+- 开启高兼容性邻图渲染后，接缝处的积雪和积沙会随邻图的清扫和消融更新，减少边缘异常变淡的现象。采完对侧岩石后，接缝处的岩壁也会更新。
+  With high-compatibility neighbor rendering enabled, snow and sand at seams now update as they clear on neighboring maps, reducing faded edges. Rock faces also update when nearby rock is mined away across a seam.
+- 减少地图生成和跨图视野计算中的重复工作，尤其是使用 Surveillance Shift 同时观察多张相邻地图时。
+  Reduced repeated work during map generation and cross-map visibility checks, especially when Surveillance Shift covers several neighboring maps at once.
 - 修复高兼容性邻图渲染下，夜间伸过接缝的植物仍像白天一样明亮的问题。请同步更新 RimExodus Framework。
   Fixed plants extending across map seams staying bright at night with high-compatibility neighbor rendering. Please update RimExodus Framework alongside RimExodus.
 - 修复开启高兼容性邻图渲染时，接缝处两张邻图的物品贴图相互穿插、点击可见物品却选中后方地图或选不中物品的问题。感谢 jessefjxm 反馈（#16）。

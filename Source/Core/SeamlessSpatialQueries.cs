@@ -14,6 +14,23 @@ namespace RimExodus
             && SeamlessTileRegistry.GetMapWorldTile(map).Valid
             && !SeamlessDormancyManager.IsDormant(map) && !IncrementalMapGenerator.IsGenerating(map);
 
+        // One synchronous section rebuild. Capture only on the first actual void sample.
+        internal struct Samples
+        {
+            internal Map Map;
+            internal SeamlessPolygonGeometry.SeamBandInfo Band;
+            private bool attempted;
+            private MapCellSpace space;
+
+            internal bool TryNeighbor(IntVec3 cell, out MapCellAddress address)
+            {
+                if (!attempted) { attempted = true; TryCapture(Map, out space); }
+                address = default;
+                return space != null && space.TryResolve(cell, out address) && address.Map != Map
+                    && SeamlessMapUtility.HasTerrain(address.Map, address.Cell);
+            }
+        }
+
         internal static bool TryCapture(Map map, out MapCellSpace space)
         {
             space = null;
@@ -33,10 +50,9 @@ namespace RimExodus
         }
         private static MapCellPlacement Placement(Map map, IntVec3 origin)
         {
-            int size = map.Size.x;
-            var polygon = SeamlessPolygonGeometry.BuildPolygonVertices(SeamlessTileRegistry.GetMapWorldTile(map), size);
+            var band = SeamlessPolygonGeometry.BuildSeamBand(SeamlessTileRegistry.GetMapWorldTile(map), map.Size.x);
             // Same reference-first ownership rule as SeamlessTileRegistry, including boundary ties.
-            return new MapCellPlacement(map, origin, cell => SeamlessPolygonGeometry.ContainsPoint(polygon, size, cell));
+            return new MapCellPlacement(map, origin, band.ContainsCenter);
         }
     }
 }

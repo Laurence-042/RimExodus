@@ -33,6 +33,8 @@ namespace RimExodus
             }
             if (wasEnabled != Enabled)
             {
+                foreach (var map in Find.Maps)
+                    if (map.GetComponent<SeamlessTileManager>() is { } manager) manager.edgeLayersStale = true;
                 rendering.Clear();
                 SeamlessTileRenderer.ReleaseForRenderPathChange();
                 wasEnabled = Enabled;

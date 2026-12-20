@@ -132,19 +132,21 @@ namespace RimExodus
         {
             var batch = new Batch();
             var queue = new Queue<MapCellSpace>();
+            batch.Components.Add(initial.Reference, requested);
+            batch.Spaces.Add(initial.Reference, initial);
             queue.Enqueue(initial);
             // Scheduling follows the live connected component; each observer's geometric query remains single-hop.
             while (queue.Count > 0)
             {
                 var space = queue.Dequeue();
-                if (batch.Components.ContainsKey(space.Reference)) continue;
-                var component = Component(space.Reference);
-                if (component == null) continue;
-                batch.Components.Add(space.Reference, component);
-                batch.Spaces.Add(space.Reference, space);
                 foreach (var placement in space.Placements)
-                    if (!batch.Components.ContainsKey(placement.Map) && Component(placement.Map) != null
-                        && SeamlessSpatialQueries.TryCapture(placement.Map, out var next)) queue.Enqueue(next);
+                    if (!batch.Spaces.ContainsKey(placement.Map) && Component(placement.Map) is { } component
+                        && SeamlessSpatialQueries.TryCapture(placement.Map, out var next))
+                    {
+                        batch.Components.Add(placement.Map, component);
+                        batch.Spaces.Add(placement.Map, next);
+                        queue.Enqueue(next);
+                    }
             }
             if (batch.Components.Count < 2) return false;
             return ExecuteBatch(batch, requested, reveal, excluded, state, tick);

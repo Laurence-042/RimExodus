@@ -39,11 +39,14 @@ namespace RimExodus
                 roofs[i] = address.Map.roofGrid.RoofAt(index);
             }
         }
-        internal bool HasCoverage(IntVec3 origin, IntVec3 target)
+        private bool HasCoverage(IntVec3 origin, IntVec3 target)
         {
             foreach (var cell in GenSight.PointsOnLineOfSight(origin, target))
-                if (!Addresses.TryResolve(cell, out _)) return false;
-            return Addresses.TryResolve(target, out _);
+            {
+                var local = Addresses.ToGrid(cell);
+                if (!local.InBounds(Data) || Data.edificeGrid[local] == Unavailable) return false;
+            }
+            return true; // Publish already checked the target address.
         }
         internal void Publish(Map source, bool[] sourceVisible, IntVec3 origin, bool seeOverMountains,
             Action<MapCellAddress> crossMap)

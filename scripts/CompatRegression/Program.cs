@@ -651,8 +651,35 @@ public static class Audit
             game.components = new List<GameComponent> { new RimExodus.Maps.MapRuntime(game) };
             var provider = new RegressionLayerProvider();
             check(RimExodus.SeamlessMapProviders.Register(layerDef, provider), "custom layer can register");
+            void CheckCenters()
+            {
+                var geometry = typeof(RimExodus.SeamlessPolygonGeometry);
+                var build = AccessTools.Method(geometry, "BuildSeamBand", new[] { typeof(PlanetTile), typeof(int) })
+                    .CreateDelegate<Func<PlanetTile, int, RimExodus.SeamlessPolygonGeometry.SeamBandInfo>>();
+                var isVoid = AccessTools.Method(geometry, "IsVoidCell", new[] {
+                    typeof(RimExodus.SeamlessPolygonGeometry.SeamBandInfo), typeof(PlanetTile), typeof(int), typeof(IntVec3) });
+                var band = build(source.Tile, 32);
+                var owns = AccessTools.Method(band.GetType(), "ContainsCenter").CreateDelegate<Func<IntVec3, bool>>(band);
+                var vertices = provider.GetFootprint(source.Tile, 32).ToList();
+                bool Matches(IntVec3 c)
+                {
+                    bool inside = RimExodus.SeamlessPolygonGeometry.ContainsPoint(vertices, 32, c);
+                    bool hole = (bool)isVoid.Invoke(null, new object[] { band, source.Tile, 32, c })!;
+                    return owns(c) == inside && hole == (!inside && !band.Band.Contains(c))
+                        && hole == band.OuterStripDepth.ContainsKey(c)
+                        && (inside && !band.Band.Contains(c)) == band.TransitionDepth.ContainsKey(c);
+                }
+                check(new CellRect(0, 0, 32, 32).All(Matches) && band.DiscreteEdge.Any(owns)
+                    && band.DiscreteEdge.Any(c => !owns(c)) && !owns(new IntVec3(-1, 0, 12))
+                    && !owns(new IntVec3(32, 0, 12)) && build(source.Tile, 32) == band,
+                    "cached centers match polygon, both edge sides, void and depth domains across the map");
+            }
+            CheckCenters();
             source.GetComponent<RimExodus.SeamlessTileManager>().SetNeighbor(1, target.Parent, provider.Offset);
             target.GetComponent<RimExodus.SeamlessTileManager>().SetNeighbor(0, source.Parent, -provider.Offset);
+            check(!RimExodus.SeamlessTileRegistry.TryGetOwnerNeighbor(source, new IntVec3(27, 0, 16), out _, out _)
+                && RimExodus.SeamlessTileRegistry.TryGetOwnerNeighbor(source, new IntVec3(28, 0, 16), out var owner, out var localCell)
+                && owner == target && localCell == new IntVec3(4, 0, 16), "combat ownership changes within the shared seam");
 
             var mouse = typeof(RimExodus.SeamlessMapUtility).GetMethod("TryResolveMouse", statics)!;
             foreach (float x in new[] { -10.75f, -1f, -0.25f })
@@ -722,6 +749,7 @@ public static class Audit
             provider.Offset = new IntVec3(24, 0, 0);
             provider.Fractional = true;
             RimExodus.SeamlessPolygonGeometry.ClearAllCaches();
+            CheckCenters();
             source.GetComponent<RimExodus.SeamlessTileManager>().SetNeighbor(1, target.Parent, provider.Offset);
             target.GetComponent<RimExodus.SeamlessTileManager>().SetNeighbor(0, source.Parent, -provider.Offset);
             var mid = new Vector3(28.375f, 0, 16.25f);
@@ -789,6 +817,7 @@ public static class Audit
                 AddPlan(rear);
                 check(Picks(rear), "reversing submitted views reverses the selected map");
                 game.Maps.Remove(rear);
+                CheckEdgeLayers(source, target, soil, hole, check);
             }
             finally
             {
@@ -811,6 +840,7 @@ public static class Audit
                 provider.Offset = new IntVec3(24, 0, 0);
                 provider.Hexagonal = true;
                 RimExodus.SeamlessPolygonGeometry.ClearAllCaches();
+                CheckCenters();
                 if (checkHorizon) EndlessHorizonChecks.CheckGeometry(source, check);
                 checkHexMap?.Invoke(source);
             }
@@ -820,6 +850,97 @@ public static class Audit
             RimExodus.SeamlessPolygonGeometry.ClearAllCaches();
             Current.Game = previous;
         }
+    }
+
+    private static void CheckEdgeLayers(Map source, Map target, TerrainDef soil, TerrainDef hole, Action<bool, string> check)
+    {
+        var type = typeof(RimExodus.RimExodusMod).Assembly.GetType("RimExodus.SeamlessEdgeLayers", true)!;
+        var transform = AccessTools.Method(type, "Transpiler");
+        foreach (var layer in new[] { typeof(SectionLayer_Snow), typeof(SectionLayer_Sand) })
+        {
+            var method = AccessTools.Method(layer, "Regenerate");
+            var il = PatchProcessor.GetOriginalInstructions(method);
+            var result = ((IEnumerable<CodeInstruction>)transform.Invoke(null, new object[] { il, method })!).ToList();
+            var hook = result.Single(i => (i.operand as MethodInfo)?.Name == "Adjust");
+            check(result.IndexOf(hook) > result.FindIndex(i => i.opcode == OpCodes.Stelem_R4)
+                && result.IndexOf(hook) < result.FindIndex(i => (i.operand as FieldInfo)?.Name == "vertexWeights"),
+                layer.Name + " adjusts only depth before interpolation");
+        }
+        var section = (Section)RuntimeHelpers.GetUninitializedObject(typeof(Section));
+        AccessTools.Field(typeof(Section), "map").SetValue(section, source);
+        target.cellIndices = new CellIndices(target);
+        target.terrainGrid = new TerrainGrid(target);
+        Array.Fill(target.terrainGrid.topGrid, soil);
+        target.edificeGrid = new EdificeGrid(target);
+        using var snow = target.snowGrid = new SnowGrid(target);
+        using var sand = target.sandGrid = (SandGrid)RuntimeHelpers.GetUninitializedObject(typeof(SandGrid));
+        AccessTools.Field(typeof(SandGrid), "map").SetValue(sand, target);
+        AccessTools.Field(typeof(SandGrid), "depthGrid").SetValue(sand, new NativeArray<float>(1024, Allocator.Persistent));
+        var depths = (NativeArray<float>)AccessTools.Field(typeof(SnowGrid), "depthGrid").GetValue(snow)!;
+        var center = new IntVec3(29, 0, 16);
+        var sample = center + IntVec3.East;
+        var real = new IntVec3(6, 0, 16);
+        source.terrainGrid.topGrid[source.cellIndices.CellToIndex(sample)] = hole;
+        var args = new object[] { section, null };
+        AccessTools.Method(type, "Prefix").Invoke(null, args);
+        try
+        {
+            var adjust = AccessTools.Method(type, "Adjust").CreateDelegate<Action<IntVec3, float[], bool>>();
+            float[] values = { .3f, 0, 0, 0, 0, 0, 0, 0, 1 };
+            depths[target.cellIndices.CellToIndex(real)] = 1;
+            adjust(center, values, true);
+            check(values[6] == 1 && values[0] == .3f, "snow borrows only void, preserving local samples");
+            foreach (int i in new[] { 4, 5 })
+            {
+                var c = center + GenAdj.AdjacentCellsAndInsideForUV[i];
+                source.terrainGrid.topGrid[source.cellIndices.CellToIndex(c)] = hole;
+                depths[target.cellIndices.CellToIndex(c.x - 24, c.z)] = 1;
+            }
+            adjust(center, values, true);
+            check((values[4] + values[5] + values[6] + values[8]) / 4 == 1, "three full samples restore a full NE corner");
+            adjust(center, values, false);
+            check(values[6] == 0 && values[8] == 1, "zero sand is a valid remote sample");
+            var rock = new Building { def = new ThingDef { building = new BuildingProperties { isNaturalRock = true } } };
+            AccessTools.Field(typeof(Thing), "mapIndexOrState").SetValue(rock, (sbyte)Find.Maps.IndexOf(source));
+            var flags = AccessTools.Method(AccessTools.Inner(type, "Rock"), "Flags")
+                .CreateDelegate<Func<LinkFlags, IntVec3, Thing, LinkFlags>>();
+            int diagonal = target.cellIndices.CellToIndex(real + new IntVec3(1, 0, 1));
+            target.edificeGrid.InnerArray[diagonal] = rock;
+            check(flags(LinkFlags.None, sample, rock) == LinkFlags.Rock, "diagonal rock joins");
+            target.edificeGrid.InnerArray[diagonal] = null;
+            check(flags(LinkFlags.Wall | LinkFlags.Rock, sample, rock) == LinkFlags.Wall, "mining overrides only Rock");
+            var sections = new Section[2, 2];
+            for (int x = 0; x < 2; x++)
+                for (int z = 0; z < 2; z++) sections[x,z] = (Section)RuntimeHelpers.GetUninitializedObject(typeof(Section));
+            source.mapDrawer = new MapDrawer(source);
+            AccessTools.Field(typeof(MapDrawer), "sections").SetValue(source.mapDrawer, sections);
+            var notify = AccessTools.Method(type, "Notify").CreateDelegate<Action<Map, IntVec3, ulong, bool>>();
+            var savedState = Current.ProgramState;
+            try
+            {
+                Current.ProgramState = ProgramState.Playing;
+                notify(target, real, 1, false);
+                notify(target, real + IntVec3.East, 2, false);
+                notify(target, real + IntVec3.East, 4, true);
+                check(sections[1,0].dirtyFlags == 5 && sections[1,1].dirtyFlags == 5 && sections[0,0].dirtyFlags == 0,
+                    "reverse projection marks adjacent sections, only rock expands the source window");
+            }
+            finally { Current.ProgramState = savedState; }
+            target.terrainGrid.topGrid[target.cellIndices.CellToIndex(real)] = hole;
+            adjust(center, values, false);
+            check(values[6] == 1 && flags(LinkFlags.Rock, sample, rock) == LinkFlags.Rock, "missing terrain restores both fallbacks");
+            target.terrainGrid.topGrid[target.cellIndices.CellToIndex(real)] = soil;
+            RimExodus.RimExodusMod.Settings.nativeNeighborRendering = false;
+            object[] nested = { section, null };
+            AccessTools.Method(type, "Prefix").Invoke(null, nested);
+            adjust(center, values, false);
+            check(values[6] == 1, "old rendering leaves the original sample untouched");
+            AccessTools.Method(type, "Finalizer").Invoke(null, new[] { nested[1] });
+            RimExodus.RimExodusMod.Settings.nativeNeighborRendering = true;
+            adjust(center, values, false);
+            check(values[6] == 0, "nested section restores the previous sample scope");
+        }
+        finally { AccessTools.Method(type, "Finalizer").Invoke(null, new[] { args[1] }); }
     }
 
     private sealed class RegressionLayerProvider : RimExodus.SeamlessMapProvider
