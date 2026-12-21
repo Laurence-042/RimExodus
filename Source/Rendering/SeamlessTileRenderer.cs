@@ -484,6 +484,9 @@ namespace RimExodus
                 return;
             }
 
+            // 旧渲染直接调用邻图的 Section.TryUpdate，跳过了 MapMeshDrawerUpdate_First。
+            SeamlessEdgeLayers.RefreshDirtyEdges(neighborMap);
+
             // 把宿主视区平移到邻居坐标系：邻居本地坐标 + offset = 宿主坐标，
             // 故邻居视区 = 宿主视区 - offset。ClipInsideMap 防越界误判。
             var matrix = Matrix4x4.Translate(offsetVec);

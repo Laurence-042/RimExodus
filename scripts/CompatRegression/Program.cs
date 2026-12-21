@@ -968,10 +968,29 @@ public static class Audit
             var flags = AccessTools.Method(AccessTools.Inner(type, "Rock"), "Flags")
                 .CreateDelegate<Func<LinkFlags, IntVec3, Thing, LinkFlags>>();
             int diagonal = target.cellIndices.CellToIndex(real + new IntVec3(1, 0, 1));
-            target.edificeGrid.InnerArray[diagonal] = rock;
-            check(flags(LinkFlags.None, sample, rock) == LinkFlags.Rock, "diagonal rock joins");
-            target.edificeGrid.InnerArray[diagonal] = null;
-            check(flags(LinkFlags.Wall | LinkFlags.Rock, sample, rock) == LinkFlags.Wall, "mining overrides only Rock");
+            var rockLayer = AccessTools.Inner(type, "RockLayer");
+            foreach (bool native in new[] { true, false })
+            {
+                RimExodus.RimExodusMod.Settings.nativeNeighborRendering = native;
+                object[] things = { section, null };
+                AccessTools.Method(rockLayer, "Prefix").Invoke(null, things);
+                try
+                {
+                    target.edificeGrid.InnerArray[diagonal] = rock;
+                    check(flags(LinkFlags.None, sample, rock) == LinkFlags.Rock, $"diagonal rock joins, native={native}");
+                    target.edificeGrid.InnerArray[diagonal] = null;
+                    check(flags(LinkFlags.Wall | LinkFlags.Rock, sample, rock) == LinkFlags.Wall, "mining overrides only Rock");
+                    target.terrainGrid.topGrid[target.cellIndices.CellToIndex(real)] = hole;
+                    check(flags(LinkFlags.Rock, sample, rock) == LinkFlags.Rock
+                        && flags(LinkFlags.None, sample, rock) == LinkFlags.None, "missing terrain preserves local link flags");
+                }
+                finally
+                {
+                    target.terrainGrid.topGrid[target.cellIndices.CellToIndex(real)] = soil;
+                    RimExodus.RimExodusMod.Settings.nativeNeighborRendering = true;
+                    AccessTools.Method(rockLayer, "Finalizer").Invoke(null, new[] { things[1] });
+                }
+            }
             var sections = new Section[2, 2];
             for (int x = 0; x < 2; x++)
                 for (int z = 0; z < 2; z++) sections[x,z] = (Section)RuntimeHelpers.GetUninitializedObject(typeof(Section));
@@ -984,14 +1003,25 @@ public static class Audit
                 Current.ProgramState = ProgramState.Playing;
                 notify(target, real, 1, false);
                 notify(target, real + IntVec3.East, 2, false);
+                RimExodus.RimExodusMod.Settings.nativeNeighborRendering = false;
                 notify(target, real + IntVec3.East, 4, true);
                 check(sections[1,0].dirtyFlags == 5 && sections[1,1].dirtyFlags == 5 && sections[0,0].dirtyFlags == 0,
                     "reverse projection marks adjacent sections, only rock expands the source window");
+                var manager = source.GetComponent<RimExodus.SeamlessTileManager>();
+                var dirty = AccessTools.Field(typeof(RimExodus.SeamlessTileManager), "dirtyEdgeLayers");
+                dirty.SetValue(manager, 8UL);
+                AccessTools.Method(type, "RefreshDirtyEdges").Invoke(null, new object[] { source });
+                check(sections[1,0].dirtyFlags == 13 && (ulong)dirty.GetValue(manager)! == 0,
+                    "legacy neighbor collection consumes pending edge updates without losing existing flags");
             }
-            finally { Current.ProgramState = savedState; }
+            finally
+            {
+                Current.ProgramState = savedState;
+                RimExodus.RimExodusMod.Settings.nativeNeighborRendering = true;
+            }
             target.terrainGrid.topGrid[target.cellIndices.CellToIndex(real)] = hole;
             adjust(center, values, false);
-            check(values[6] == 1 && flags(LinkFlags.Rock, sample, rock) == LinkFlags.Rock, "missing terrain restores both fallbacks");
+            check(values[6] == 1, "missing terrain restores local depth");
             target.terrainGrid.topGrid[target.cellIndices.CellToIndex(real)] = soil;
             RimExodus.RimExodusMod.Settings.nativeNeighborRendering = false;
             object[] nested = { section, null };

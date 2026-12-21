@@ -129,7 +129,6 @@ namespace RimExodus
             SeamlessTerrainFill.BackupSnapshotAndApplyVoid(map, tile);
 
             manager?.CompleteRetrofit(tile);
-            SeamlessVoidRockLink.PlaceAfterSeamOverride(map, tile);
             map.GetComponent<SeamlessBorderLookup>()?.BuildBorderLookup(force: true);
             map.regionAndRoomUpdater.RebuildAllRegionsAndRooms();
             RefreshExitBand(map);

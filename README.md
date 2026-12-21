@@ -148,11 +148,10 @@ Windows 构建入口使用系统自带的 `powershell.exe`（Windows PowerShell 
   - 接缝带上的岩石
     - 种类会随着切图产生跳变
       - 兼容性限制：原版岩石生成就是这样，而我不想patch太多genStep，那样侵入性太大
-    - 接缝带两侧岩石边界看着怪怪的，尤其是南侧是void的场景
-      - 实现限制：为了保证接缝带外侧的岩石不显示石壁，我额外做了个可以放在void上的隐形岩石来保证贴图连续，但出乎我预料的是，岩石的连接方向的贴图也是有纹理的，而不是纯色块。原版岩石看着连续，实际上是下方的岩石贴图覆盖了上方岩石底部的纹理，而我的隐形岩石无法遮盖这个顶部纹理
-      - ROI低：当然这个不是没法解决，比如调整原版贴图啊，让隐形岩石的贴图可以动态根据邻居的变啊……但属实过于麻烦了，而这个小瑕疵我觉得可以接受，暂时不想做
+    - 两种邻图渲染都按活跃邻图的实际岩体连接岩壁。对侧对应位置及周围八格的自然岩都采完后，边缘岩石会断开连接。南侧缺少贴图遮挡时仍可能露出岩壁底纹。待游戏内验证。
+    - 新图生成和旧图改造不再自动放置隐形岩石。读档保留已有和手动放置的隐形岩石，对侧不可用时仍按本图的连接状态显示。
+  - 接缝带上的积雪与积沙（待游戏内验证）
     - 高兼容性邻图渲染下，接缝积雪、积沙会参考活跃邻图的实际深度，清扫和融雪会刷新对侧边缘。没有可用邻图时沿用本格深度。1.7 下雪沙纹理沿连续地表对齐，切换到直接邻图时延续纹理位置。深度、污染或光照不同仍可能留下接线，绕行多张地图后纹理位置可能略有变化。
-    - 高兼容性渲染下，对侧对应位置及周围八格的自然岩都采完后，边缘岩石会断开连接。旧渲染或对端不可用时仍按生成时的岩体显示。两项改动均待游戏内验证。
 - 运行时性能开销
   - mod 的持续开销主要来自对原版高频方法（每帧渲染、每 tick、pawn 每次跨格移动、每次索敌）的 Harmony patch 和少量周期轮询。设计上这些热路径全部是"同图/无活跃邻居即几次引用比较就早退 + 缓存 + 事件驱动替代轮询"，不做跨图交互时近乎零开销。当前清单：
   - 每帧（渲染/UI 级）
@@ -306,7 +305,7 @@ RE 高兼容性渲染仅裁切明确接入的图层。积雪、积沙按有地�
 | `Interaction/` | 跨图交互 UI 层：点击重放、选中保持、相机、虚拟传送 | `Patches_ClickReplay` + `SeamlessReplayContext`（邻图点击重放链）、`SeamlessGenUI`、`SeamlessSelectionTracker`（跨切图选中保持）、`SeamlessCameraFocus`（自动聚焦 + 无感相机）、`SeamlessVirtualTeleporter`（评估窗口零写入的坐标系虚拟传送）、`Patches_CrossMapCommon`/`Patches_ReachabilityCrossMap`（CanReach 真实化等公共函数层）、`Patches_Selector`（殖民者栏休眠过滤）、`Patches_CaravanExitDiagnostics` |
 | `Combat/` | 跨图索敌与射击 | `SeamlessCrossMapSight`（分段 LOS）、`SeamlessCombatCoords`（统一坐标与归属路由）、`SeamlessCrossMapCellTarget`（纯格目标的真实地图上下文）、`SeamlessDirectFireSupport`（原版/第三方 projectile 能力入口）、`Patches_CombatTargetSearch`（索敌两层模型跨图化）、`Patches_CombatTargeter`（武器/Ability 邻图点选）、`Patches_CombatTargeting`（TryCastShot 门/ShotReport）、`Patches_Projectile`（含原版迫击炮的弹丸缝交接与连续更新）、`Patches_CombatVisuals`（朝向/瞄准角/连线等视觉修正）、`SeamlessRaidOuterSpawn` + `SeamlessRaidDirectSpawn` + `Patches_RaidOuterSpawn`（袭击外缘计划、原版位置到邻图远侧的射线映射与直接生成）、`SeamlessRangeCurve` + `Patches_RangeCurveAccuracy`（武器射程映射曲线：远程 verb def 变异唯一入口 + 原版精度锚点距离逆映射）、`RangeCurveEditorDialog`（曲线编辑器：五行锚点编辑/预览/试算） |
 | `EdgeBehavior/` | 地图边缘语义接缝化与预加载 | `SeamlessBorderPreloader`/`SeamlessTilePreloader`（边界带预加载队列）、`Patches_CellFinder`/`Patches_RCellFinder`（边缘出口格接缝池）、`Patches_Reachability`（CanReachMapEdge）、`Patches_RegionMaker`（区域触边判定）、`Patches_ExitMapGrid`（撤离带）、`Patches_PlaySettings`（沉浸模式开关 + 缩放门控） |
-| `Rendering/` | void 渲染与邻居背景 | `SeamlessTileRenderer`（邻图静态/动态层收集）、`SeamlessViewProjection`（地图间坐标换算唯一入口）、`SeamlessCompositeEffectRenderer`（邻图 Fleck/Mote 保持源图归属并在绘制阶段平移）、`Patches_SeamlessSound`（视野内邻图空间 one-shot）、`SeamlessVoidRockLink`（void 边界岩隐形 link 延续体）、`Patch_MapEdgeClipDrawer_DrawClippers` |
+| `Rendering/` | void 渲染与邻居背景 | `SeamlessTileRenderer`（邻图静态/动态层收集）、`SeamlessViewProjection`（地图间坐标换算唯一入口）、`SeamlessCompositeEffectRenderer`（邻图 Fleck/Mote 保持源图归属并在绘制阶段平移）、`Patches_SeamlessSound`（视野内邻图空间 one-shot）、`SeamlessEdgeLayers`（接缝雪沙采样与自然岩连接）、`Patch_MapEdgeClipDrawer_DrawClippers` |
 | `Compat/` | 第三方 mod 与预览运行时兼容层（全部软检测，目标缺失时零开销） | `SeamlessLandformsCompat`（Geological Landforms 分帧路径复刻）、`SeamlessMapPreviewCompat`（预览线程守卫与避让）、`SeamlessPerspectiveShiftCompat`（Perspective Shift 第一人称移动接入）、`SeamlessVehiclesCompat`（Vehicle Framework 载具移动/下令接入无缝世界）、`SeamlessCombatExtendedCompat` + `Compat/CombatExtended/`（CE 共享绑定及按瞄准、炮塔、弹丸拆分的跨图层）、`SeamlessGiddyUpCompat`（Giddy-Up 骑手/坐骑关联随迁、远行队成员补全与原生重建）、`SeamlessVGECompat`（VGE 世界炮击保留原生出图链）、`SeamlessVEFCompat`（VEF ObjectSpawns 地图物体刷出的可玩区位置过滤）、`SeamlessDMSCompat`（DMS/FFF 建筑完整足迹选点过滤）；`Generation/GenerateMapPostfixReplay`（分帧路径通用复放第三方 GenerateMap postfix，VEF 刷出在地块图上生效的机制基础） |
 
 ## 项目文档索引

@@ -110,8 +110,11 @@ namespace RimExodus
         {
             if (map == null) return;
             // The same topology change invalidates borrowed samples even on maps without spots.
-            if (SeamlessNativeRendering.Enabled && map.GetComponent<SeamlessTileManager>() is { } manager)
-                manager.edgeLayersStale = true;
+            if (map.GetComponent<SeamlessTileManager>() is { } manager)
+            {
+                manager.dirtyEdgeLayers |= MapMeshFlagDefOf.Things;
+                if (SeamlessNativeRendering.Enabled) manager.dirtyEdgeLayers |= SeamlessEdgeLayers.DepthFlags;
+            }
             var enterSpotDef = DefDatabase<ThingDef>.GetNamedSilentFail("RimExodus_SeamlessEnterSpot");
             if (enterSpotDef == null) return;
 

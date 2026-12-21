@@ -14,12 +14,12 @@ namespace RimExodus
     {
         [ThreadStatic] private static Samples current;
         [ThreadStatic] private static List<SeamlessTileGraph.NeighborInfo> neighbors;
-        private static bool Eligible(Map map) => SeamlessNativeRendering.Enabled
-            && !SeamlessMapPreviewCompat.IsGeneratingPreviewOnCurrentThread && SeamlessSpatialQueries.Available(map);
+        private static bool Eligible(Map map) => !SeamlessMapPreviewCompat.IsGeneratingPreviewOnCurrentThread
+            && SeamlessSpatialQueries.Available(map);
 
         private static IEnumerable<MethodBase> TargetMethods()
         {
-            foreach (var type in new[] { typeof(SectionLayer_Snow), typeof(SectionLayer_Sand), typeof(SectionLayer_Things) })
+            foreach (var type in new[] { typeof(SectionLayer_Snow), typeof(SectionLayer_Sand) })
                 yield return AccessTools.Method(type, nameof(SectionLayer.Regenerate));
         }
 
@@ -28,7 +28,7 @@ namespace RimExodus
             __state = current;
             current = default;
             var map = ___section.map;
-            if (!Eligible(map)) return;
+            if (!SeamlessNativeRendering.Enabled || !Eligible(map)) return;
             current.Map = map;
             current.Band = SeamlessPolygonGeometry.BuildSeamBand(SeamlessTileRegistry.GetMapWorldTile(map), map.Size.x);
         }
@@ -38,7 +38,6 @@ namespace RimExodus
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase original)
         {
             var type = original.DeclaringType;
-            if (type == typeof(SectionLayer_Things)) return instructions;
             var code = new List<CodeInstruction>(instructions);
             int index = -1;
             for (int i = 3; i + 7 < code.Count; i++)
@@ -70,6 +69,19 @@ namespace RimExodus
             }
         }
 
+        // Both renderers print natural rocks, independently of the snow/sand depth patches.
+        [HarmonyPatch(typeof(SectionLayer_Things), nameof(SectionLayer_Things.Regenerate))]
+        private static class RockLayer
+        {
+            private static void Prefix(Section ___section, out Samples __state)
+            {
+                __state = current;
+                current = default;
+                if (Eligible(___section.map)) current.Map = ___section.map;
+            }
+            private static void Finalizer(Samples __state) => current = __state;
+        }
+
         [HarmonyPatch(typeof(Graphic_Linked), nameof(Graphic_Linked.ShouldLinkWith))]
         private static class Rock
         {
@@ -90,11 +102,18 @@ namespace RimExodus
                 if (current.Map == null || parent.def.building?.isNaturalRock != true || parent.Map != current.Map
                     || current.Map.terrainGrid.TerrainAt(c)?.defName != "RimExodus_Void"
                     || !current.TryNeighbor(c, out var a)) return flags;
-                return SeamlessVoidRockLink.HasRock(a.Map, a.Cell) ? flags | LinkFlags.Rock : flags & ~LinkFlags.Rock;
+                // Only override this draw's Rock bit. Existing linkers still supply the local fallback.
+                foreach (var delta in GenAdj.AdjacentCellsAndInside)
+                {
+                    var cell = a.Cell + delta;
+                    if (cell.InBounds(a.Map) && SeamlessMapUtility.HasTerrain(a.Map, cell)
+                        && SeamlessSeamOverride.RockDefAt(a.Map, cell) != null) return flags | LinkFlags.Rock;
+                }
+                return flags & ~LinkFlags.Rock;
             }
         }
 
-        private static ulong DepthFlags => (ulong)MapMeshFlagDefOf.Snow | MapMeshFlagDefOf.Sand;
+        internal static ulong DepthFlags => (ulong)MapMeshFlagDefOf.Snow | MapMeshFlagDefOf.Sand;
 
         [HarmonyPatch(typeof(MapDrawer), nameof(MapDrawer.MapMeshDirty), new[] { typeof(IntVec3), typeof(ulong), typeof(bool), typeof(bool) })]
         private static class DepthChanged
@@ -139,17 +158,21 @@ namespace RimExodus
             finally { neighbors.Clear(); }
         }
 
+        internal static void RefreshDirtyEdges(Map map)
+        {
+            var manager = map.GetComponent<SeamlessTileManager>();
+            if (manager == null || manager.dirtyEdgeLayers == 0 || !SeamlessSpatialQueries.Available(map)) return;
+            var band = SeamlessPolygonGeometry.BuildSeamBand(SeamlessTileRegistry.GetMapWorldTile(map), map.Size.x);
+            foreach (var c in band.OuterRing) map.mapDrawer.SectionAt(c).dirtyFlags |= manager.dirtyEdgeLayers;
+            manager.dirtyEdgeLayers = 0;
+        }
+
         [HarmonyPatch(typeof(MapDrawer), nameof(MapDrawer.MapMeshDrawerUpdate_First))]
         private static class TopologyChanged
         {
             private static void Prefix(Map ___map, Section[,] ___sections)
             {
-                if (___sections == null || ___map.GetComponent<SeamlessTileManager>() is not { edgeLayersStale: true } manager
-                    || !SeamlessSpatialQueries.Available(___map)) return;
-                manager.edgeLayersStale = false;
-                var band = SeamlessPolygonGeometry.BuildSeamBand(SeamlessTileRegistry.GetMapWorldTile(___map), ___map.Size.x);
-                ulong flags = DepthFlags | MapMeshFlagDefOf.Things;
-                foreach (var c in band.OuterRing) ___map.mapDrawer.SectionAt(c).dirtyFlags |= flags;
+                if (___sections != null) RefreshDirtyEdges(___map);
             }
         }
     }

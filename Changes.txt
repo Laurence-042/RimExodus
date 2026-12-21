@@ -28,8 +28,10 @@ well, I guess, maybe, probably... yes? Honestly, creating RimWorld mods is somet
   Fixed dirt and other terrain textures bleeding past map edges at seams.
 - 改善高兼容性邻图渲染下接缝处的光照、战雾与远景衔接，同时适配 Surveillance Shift 的迷雾和 GravTide 的水下效果。
   Improved lighting, fog of war and distant scenery at seams with high-compatibility neighbor rendering, including support for Surveillance Shift fog and GravTide underwater effects.
-- 开启高兼容性邻图渲染后，接缝处的积雪和积沙会随邻图的清扫和消融更新，减少边缘异常变淡的现象。采完对侧岩石后，接缝处的岩壁也会更新。
-  With high-compatibility neighbor rendering enabled, snow and sand at seams now update as they clear on neighboring maps, reducing faded edges. Rock faces also update when nearby rock is mined away across a seam.
+- 两种邻图渲染模式下，采完接缝对侧的岩石后，岩壁都会随之更新。新图和改造后的地图不再自动放置隐形岩石，读档时保留已有的隐形岩石。
+  In both neighbor rendering modes, rock faces now update when nearby rock is mined away across a seam. New and retrofitted maps no longer add invisible rocks automatically. Existing ones remain in place when loading a save.
+- 开启高兼容性邻图渲染后，接缝处的积雪和积沙会随邻图的清扫和消融更新，减少边缘异常变淡的现象。
+  With high-compatibility neighbor rendering enabled, snow and sand at seams now update as they clear on neighboring maps, reducing faded edges.
 - 减少地图生成和跨图视野计算中的重复工作，尤其是使用 Surveillance Shift 同时观察多张相邻地图时。
   Reduced repeated work during map generation and cross-map visibility checks, especially when Surveillance Shift covers several neighboring maps at once.
 - 修复高兼容性邻图渲染下，接缝附近仍有地形却缺少积雪或积沙的问题。请同步更新 RimExodus Framework。

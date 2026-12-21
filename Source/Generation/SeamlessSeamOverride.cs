@@ -490,25 +490,6 @@ namespace RimExodus
                 : null;
         }
 
-        internal static bool TryReadRockReference(Map neighborMap, PlanetTile neighborWorldTile, IntVec3 cell,
-            out ThingDef rockDef)
-        {
-            rockDef = null;
-            if (neighborMap == null || neighborMap.Disposed) return false;
-            var nref = new NeighborRef
-            {
-                worldTile = neighborWorldTile,
-                map = neighborMap,
-                band = SeamlessPolygonGeometry.BuildSeamBand(neighborWorldTile, neighborMap.Size.x),
-                baseTerrain = SeamlessMapData.GetBaseTerrainSnapshot(neighborMap),
-                baseBuilding = SeamlessMapData.GetBaseBuildingSnapshot(neighborMap),
-                baseRoof = SeamlessMapData.GetBaseRoofSnapshot(neighborMap)
-            };
-            var read = ReadReference(nref, cell, ReferenceLayer.Building);
-            rockDef = read.value as ThingDef;
-            return read.has;
-        }
-
         /// <summary>
         /// 组装卷积合成输入到 <see cref="blendParts"/>：self 分布（C 当前 topGrid，selfW>0 时）+
         /// 各邻居参考分布（实时地图/基础快照 3×3 采样）。
