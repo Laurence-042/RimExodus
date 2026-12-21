@@ -13,7 +13,7 @@ namespace RimExodus
     {
         private readonly List<SeamlessTileGraph.NeighborInfo> neighbors = new List<SeamlessTileGraph.NeighborInfo>();
         private readonly List<MapRenderPlan> framePlans = new List<MapRenderPlan>();
-        private readonly MapSurfaceLayout layout = new MapSurfaceLayout();
+        private readonly SeamlessSurfaceLayout layout = new();
         private int plansFrame = -1;
 #if RIMWORLD_1_7
         private readonly Dictionary<Map, CellRect> endlessHorizonViews = new Dictionary<Map, CellRect>();

@@ -375,7 +375,7 @@ namespace RimExodus
                     if (SeamlessViewProjection.TryProject(neighbor.map, Vector3.zero, map, out var offset))
                         centers.Add(new Vector2(neighbor.map.Size.x * .5f + offset.x,
                             neighbor.map.Size.z * .5f + offset.z));
-                return MapSurfaceLayout.Region(map.Size, centers, 0);
+                return SeamlessSurfaceLayout.HorizonRegion(map.Size, centers, 0);
             }
 
             private static Mesh BuildSkyTintMesh(IReadOnlyList<Vector2> polygon)

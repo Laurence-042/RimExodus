@@ -8,7 +8,7 @@ REF 启用后首次启动会显示一次关于前置和地图底层的公告；�
 
 同一页的 **高兼容性原版邻图渲染** 默认关闭，下一帧生效，独立于 REF/legacy 底层。开启后 REF 使用可见邻图的原版绘制回调，保留原版层、Fleck、组件覆盖层及渲染队列。各图先绘制地表和物体，再按各自边界绘制光照，最后显示光照后的特效。跨缝的植物贴图保持完整，接缝重叠区只染一次天色。角色在游戏 tick 内过缝时，逻辑聚焦地图立即切换，但 REF 让已经开始的渲染帧继续使用原宿主与相机坐标完成，画面从下一帧再整体切到新图，避免短暂黑屏或黑边；RimExodus 只提供地图投影，不再维护独立相机补丁。该帧级修复不适用于旧版邻图渲染；后者仍按既定计划在 RimWorld 1.7 正式发布时移除。高兼容性路径会增加渲染开销，使用私有相机、全屏后处理或自定义 GPU 数据的 Mod 可能仍需专用适配。
 
-RimWorld 1.7 同时显示多张地图时，植物和建筑的原版投影随各自地图绘制，让前方地面挡住后方地图的影子。需要配套的 RimExodus Framework 和其中的 1.7 遮罩定义。使用独立阴影材质或自行抓取画面的 Mod 可能仍需适配。
+RimWorld 1.7 同时显示多张地图时，植物和建筑的原版投影随各自地图绘制，前方地面会挡住后方地图的影子。影子不会跨过接缝投到邻图上。需要配套的 RimExodus Framework 和其中的 1.7 遮罩定义。使用独立阴影材质或自行抓取画面的 Mod 可能仍需适配。
 
 构建沿用 Delta-V 流程：`just build` 默认构建 1.7 Release，1.6 使用 `just build 1.6`。先构建同级 REF、复制匹配版本 DLL 到 `References/REF/<版本>/`，再通过 `dotnet build` 构建 RE 与不引用 REF 的缺依赖公告引导 DLL；REF 失败即停止。运行时 REF DLL 仅由独立前置加载。1.7 成功构建后同步 Def、翻译和补丁内容。可用 `DOTNET_EXE` 指定 SDK；本机默认复用 Delta-V 的 `.local-tools/dotnet`，缺失时使用 PATH 上的 dotnet。显式 `LoadFolders.xml` 阻止 1.7 缺产物时自动加载 1.6 DLL。`just test-ref` 转调 REF 的离线测试。
 
@@ -150,6 +150,7 @@ Windows 构建入口使用系统自带的 `powershell.exe`（Windows PowerShell 
       - 兼容性限制：原版岩石生成就是这样，而我不想patch太多genStep，那样侵入性太大
     - 两种邻图渲染都按活跃邻图的实际岩体连接岩壁。对侧对应位置及周围八格的自然岩都采完后，边缘岩石会断开连接。南侧缺少贴图遮挡时仍可能露出岩壁底纹。待游戏内验证。
     - 新图生成和旧图改造不再自动放置隐形岩石。读档保留已有和手动放置的隐形岩石，对侧不可用时仍按本图的连接状态显示。
+  - 1.7 高兼容性邻图渲染下，战雾纹理跨图对齐，切换到直接邻图时延续纹理位置。实测山体接缝处的阶梯状黑带已消失。各图的探索状态保持独立，雾的覆盖范围不同仍可能出现接线。
   - 接缝带上的积雪与积沙（待游戏内验证）
     - 高兼容性邻图渲染下，接缝积雪、积沙会参考活跃邻图的实际深度，清扫和融雪会刷新对侧边缘。没有可用邻图时沿用本格深度。1.7 下雪沙纹理沿连续地表对齐，切换到直接邻图时延续纹理位置。深度、污染或光照不同仍可能留下接线，绕行多张地图后纹理位置可能略有变化。
 - 运行时性能开销
@@ -237,7 +238,7 @@ Windows 构建入口使用系统自带的 `powershell.exe`（Windows PowerShell 
 ## 依赖
 
 - RimWorld 1.6 或 1.7 预览版（1.7 兼容性验证仍在进行，见上文）
-- RimExodus Framework 1.0.5 或更新版本（独立前置，legacy 模式也需要。加载顺序为 Harmony → REF → RimExodus）
+- RimExodus Framework（本开发版需配套包含 `MapRenderPlan.LayerOptions` 的构建，独立前置，legacy 模式也需要。加载顺序为 Harmony → REF → RimExodus）
 - 若未启用 REF，RimExodus 会在主菜单弹出 REF 公告；启用 REF 并重启后，正常公告与功能才可加载
 - [Harmony](https://github.com/pardeike/HarmonyRimWorld)（[Steam 创意工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077)）
 
@@ -282,7 +283,7 @@ sealed class MySeamlessMaps : SeamlessMapProvider
 
 RE 高兼容性渲染仅裁切明确接入的图层。积雪、积沙按有地形的格子显示。天光、战雾等叠加效果按显示空间中的最近地图中心分区。第三方环境覆盖层可在绘制期间暂存 `MapRenderPlan.CurrentNativeView.ClipEnvironment`，设为 `(true, null)`，在 `finally` 恢复。若同一回调还绘制其他内容，第二项传入该覆盖层独占的材质。先检查当前计划及其 `HorizonArea` 均非空。
 
-自行提供计划且未使用 `MapSurfaceLayout` 时，仍可用 `OverlayFootprint` 提供源图局部凸轮廓。REF 默认裁切 X/Z 跨度均至少 17 格的可读平面三角分区，并保留任一轴超过半图的整图或长条规则；更小的自定义覆盖层可用 `OverlayClipSelector` 选择需要裁切的提交。
+自行提供计划时，通过 `MapRenderPlan.LayerOptions` 为各图层分别指定裁切与 1.7 纹理变换。旧的 `MapSurfaceLayout.Prepare` 已移除，使用该接口的 Mod 需要迁移并重新编译。未指定逐层规则时，仍可用 `OverlayFootprint` 提供源图局部凸轮廓。REF 默认裁切 X/Z 跨度均至少 17 格的可读平面三角分区，并保留任一轴超过半图的整图或长条规则；更小的自定义覆盖层可用 `OverlayClipSelector` 选择需要裁切的提交。
 
 - 返回 `true`，即使网格很小也参与裁切。
 - 返回 `false`，跳过本次裁切。
@@ -305,7 +306,7 @@ RE 高兼容性渲染仅裁切明确接入的图层。积雪、积沙按有地�
 | `Interaction/` | 跨图交互 UI 层：点击重放、选中保持、相机、虚拟传送 | `Patches_ClickReplay` + `SeamlessReplayContext`（邻图点击重放链）、`SeamlessGenUI`、`SeamlessSelectionTracker`（跨切图选中保持）、`SeamlessCameraFocus`（自动聚焦 + 无感相机）、`SeamlessVirtualTeleporter`（评估窗口零写入的坐标系虚拟传送）、`Patches_CrossMapCommon`/`Patches_ReachabilityCrossMap`（CanReach 真实化等公共函数层）、`Patches_Selector`（殖民者栏休眠过滤）、`Patches_CaravanExitDiagnostics` |
 | `Combat/` | 跨图索敌与射击 | `SeamlessCrossMapSight`（分段 LOS）、`SeamlessCombatCoords`（统一坐标与归属路由）、`SeamlessCrossMapCellTarget`（纯格目标的真实地图上下文）、`SeamlessDirectFireSupport`（原版/第三方 projectile 能力入口）、`Patches_CombatTargetSearch`（索敌两层模型跨图化）、`Patches_CombatTargeter`（武器/Ability 邻图点选）、`Patches_CombatTargeting`（TryCastShot 门/ShotReport）、`Patches_Projectile`（含原版迫击炮的弹丸缝交接与连续更新）、`Patches_CombatVisuals`（朝向/瞄准角/连线等视觉修正）、`SeamlessRaidOuterSpawn` + `SeamlessRaidDirectSpawn` + `Patches_RaidOuterSpawn`（袭击外缘计划、原版位置到邻图远侧的射线映射与直接生成）、`SeamlessRangeCurve` + `Patches_RangeCurveAccuracy`（武器射程映射曲线：远程 verb def 变异唯一入口 + 原版精度锚点距离逆映射）、`RangeCurveEditorDialog`（曲线编辑器：五行锚点编辑/预览/试算） |
 | `EdgeBehavior/` | 地图边缘语义接缝化与预加载 | `SeamlessBorderPreloader`/`SeamlessTilePreloader`（边界带预加载队列）、`Patches_CellFinder`/`Patches_RCellFinder`（边缘出口格接缝池）、`Patches_Reachability`（CanReachMapEdge）、`Patches_RegionMaker`（区域触边判定）、`Patches_ExitMapGrid`（撤离带）、`Patches_PlaySettings`（沉浸模式开关 + 缩放门控） |
-| `Rendering/` | void 渲染与邻居背景 | `SeamlessTileRenderer`（邻图静态/动态层收集）、`SeamlessViewProjection`（地图间坐标换算唯一入口）、`SeamlessCompositeEffectRenderer`（邻图 Fleck/Mote 保持源图归属并在绘制阶段平移）、`Patches_SeamlessSound`（视野内邻图空间 one-shot）、`SeamlessEdgeLayers`（接缝雪沙采样与自然岩连接）、`Patch_MapEdgeClipDrawer_DrawClippers` |
+| `Rendering/` | void 渲染与邻居背景 | `SeamlessTileRenderer`（邻图静态/动态层收集）、`SeamlessViewProjection`（地图间坐标换算唯一入口）、`SeamlessCompositeEffectRenderer`（邻图 Fleck/Mote 保持源图归属并在绘制阶段平移）、`Patches_SeamlessSound`（视野内邻图空间 one-shot）、`SeamlessSurfaceLayout`（逐图分区、图层裁切规则和纹理坐标继承）、`SeamlessEdgeLayers`（接缝雪沙采样与自然岩连接）、`Patch_MapEdgeClipDrawer_DrawClippers` |
 | `Compat/` | 第三方 mod 与预览运行时兼容层（全部软检测，目标缺失时零开销） | `SeamlessLandformsCompat`（Geological Landforms 分帧路径复刻）、`SeamlessMapPreviewCompat`（预览线程守卫与避让）、`SeamlessPerspectiveShiftCompat`（Perspective Shift 第一人称移动接入）、`SeamlessVehiclesCompat`（Vehicle Framework 载具移动/下令接入无缝世界）、`SeamlessCombatExtendedCompat` + `Compat/CombatExtended/`（CE 共享绑定及按瞄准、炮塔、弹丸拆分的跨图层）、`SeamlessGiddyUpCompat`（Giddy-Up 骑手/坐骑关联随迁、远行队成员补全与原生重建）、`SeamlessVGECompat`（VGE 世界炮击保留原生出图链）、`SeamlessVEFCompat`（VEF ObjectSpawns 地图物体刷出的可玩区位置过滤）、`SeamlessDMSCompat`（DMS/FFF 建筑完整足迹选点过滤）；`Generation/GenerateMapPostfixReplay`（分帧路径通用复放第三方 GenerateMap postfix，VEF 刷出在地块图上生效的机制基础） |
 
 ## 项目文档索引

@@ -42,7 +42,7 @@ internal static class EndlessHorizonChecks
             new(map, Matrix4x4.identity, new CellRect(0, 0, 32, 32)),
             new(other, Matrix4x4.Translate(new Vector3(24.5f, 0f, 0f)), new CellRect(0, 0, 32, 32))
         };
-        new RimExodus.Maps.MapSurfaceLayout().Prepare(plans, (_, _) => true);
+        SurfaceLayoutChecks.Create()(plans, (_, _) => true);
         var sourceArea = plans[0].HorizonArea;
         var otherArea = plans[1].HorizonArea;
         check(Contains(sourceArea, new Vector2(28.24f, 16.5f))

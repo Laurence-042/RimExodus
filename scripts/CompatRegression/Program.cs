@@ -176,18 +176,19 @@ public static class Audit
             var selectClip = AccessTools.Method(plan.GetType(), "SelectClip")
                 .CreateDelegate<Func<RimExodus.Maps.MapDrawCommand, bool?>>(plan);
             var lighting = (LightingProbe)RuntimeHelpers.GetUninitializedObject(typeof(LightingProbe));
+            SurfaceLayoutChecks.Run(plan, Check);
+            var currentLayer = AccessTools.Property(plan.GetType(), "CurrentLayer");
             lighting.OnVisible = () =>
             {
-                Check(selectClip(default) == (shared ? true : (bool?)null), "REF opts in even for partial lighting sections");
+                Check((currentLayer.GetValue(plan) != null) == shared, "RE selects the lighting region inside the REF layer scope");
                 return false;
             };
             lighting.DrawLayer();
-            Check(selectClip(default) == null, "other submissions retain automatic clipping");
+            Check(currentLayer.GetValue(plan) == null, "other submissions retain automatic clipping");
             lighting.OnVisible = () => throw new InvalidOperationException("lighting probe");
             try { lighting.DrawLayer(); }
             catch (InvalidOperationException ex) when (ex.Message == "lighting probe") { }
-            Check(selectClip(default) == null, "failed lighting draw restores automatic clipping");
-            new RimExodus.Maps.MapSurfaceLayout().Prepare(new[] { plan }, (_, _) => true);
+            Check(currentLayer.GetValue(plan) == null, "failed lighting draw restores automatic clipping");
             var environment = assembly.GetType("RimExodus.SeamlessEnvironmentOverlays", true)!;
             var scopeType = plan.GetType().Assembly.GetType("RimExodus.Maps.MapRenderScope", true)!;
             var scope = RuntimeHelpers.GetUninitializedObject(scopeType);
