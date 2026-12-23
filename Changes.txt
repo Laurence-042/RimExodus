@@ -51,6 +51,9 @@ well, I guess, maybe, probably... yes? Honestly, creating RimWorld mods is somet
 - 修复开启高兼容性原版邻图渲染时，地图上边和右边可能出现半透明色带的问题。（@jessefjxm 报告，#10）
   Fixed translucent bands along the top and right edges of maps when high-compatibility vanilla neighbor rendering is enabled. (Reported by @jessefjxm, #10.)
 
+- 世界地图上的「无缝地块」已更名为「已探明地区」，边界禁建提示与卸载前的恢复原版兼容模式提示也已同步更新。
+  The seamless tile map on the world map is now called “Charted Area” instead of “Seamless Tile Map”, and the border no-build and pre-uninstall restore-vanilla-compatibility prompts have been updated to match.
+
 1.1.10（）
 - 使用 Vehicle Framework 时，较长载具跨图会优先走接缝内侧，减少下令后原地停住的情况。（@mafilonzo59 报告）
   With Vehicle Framework, longer vehicles now favor positions farther inside each map when crossing, reducing stalls after a move order. (Reported by @mafilonzo59.)

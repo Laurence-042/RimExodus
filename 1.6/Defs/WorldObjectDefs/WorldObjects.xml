@@ -3,7 +3,7 @@
 
   <WorldObjectDef>
     <defName>RimExodus_SeamlessTileMap</defName>
-    <label>seamless tile map</label>
+    <label>charted area</label>
     <worldObjectClass>RimExodus.MapParent_SeamlessTile</worldObjectClass>
     <!-- 复用原版 Base_Player MapGeneratorDef（与 Gravship 地表降落、远行队扎营定居共用同一条 genStep 链：
          Settlement.MapGeneratorDef override 对玩家派系返回 Base_Player）。
